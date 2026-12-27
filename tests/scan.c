@@ -31,6 +31,12 @@ int main(int argc, char **argv) {
         g_assert_nonnull(rrpb_lease_meter(meter));
         g_assert_nonnull(generator);
         g_assert_nonnull(rrpb_lease_generator(generator));
+        g_assert_true((rrpb_lease_capabilities(generator) & RRPB_CAP_GENERATOR) != 0);
+        g_assert_true((rrpb_lease_capabilities(meter) & RRPB_CAP_METER) != 0);
+        g_assert_true((rrpb_lease_capabilities(t) & RRPB_CAP_TIMER) != 0);
+        g_assert_true((rrpb_lease_capabilities(l) & RRPB_CAP_CONTROL) != 0);
+        g_assert_true((rrpb_lease_capabilities(output_sw) & RRPB_CAP_MULTIPORT) != 0);
+        g_assert_true((rrpb_lease_capabilities(a) & RRPB_CAP_PROCESSOR) != 0);
         g_assert_nonnull(f);
         g_assert_nonnull(tone);
         g_assert_nonnull(output_sw);
