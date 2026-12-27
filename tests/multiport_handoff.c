@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <rrpb/handoff.h>
+#include <glib.h>
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
