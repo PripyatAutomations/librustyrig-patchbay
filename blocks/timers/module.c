@@ -51,13 +51,10 @@ static bool tick(const char *id, rrpb_timer_state_v1 *s,
         /* Division avoids O(n) catch-up loops after long suspends.
          * Unsigned difference avoids signed subtraction overflow. */
         uint64_t elapsed=(uint64_t)now-(uint64_t)s->next_ms;
-        uint64_t periods=elapsed/(uint64_t)s->interval_ms+1u;
+        uint64_t quotient=elapsed/(uint64_t)s->interval_ms;
+        if (quotient==UINT64_MAX || s->fires==UINT64_MAX) return false;
+        uint64_t periods=quotient+1u;
         uint64_t remaining=(uint64_t)INT64_MAX-(uint64_t)s->next_ms;
-        if (s->next_ms<0) {
-            /* Absolute next deadline may be negative; use a signed
-             * widening-free bound via unsigned offset from INT64_MIN. */
-            remaining=(uint64_t)INT64_MAX-(uint64_t)s->next_ms;
-        }
         if (periods>remaining/(uint64_t)s->interval_ms) return false;
         s->next_ms=(int64_t)((uint64_t)s->next_ms+
                              periods*(uint64_t)s->interval_ms);
