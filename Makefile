@@ -13,14 +13,16 @@ REVISION ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 MODULE_DIR = $(LIBDIR)/rustyrig/patchbay
 MODULES = logic routing timers
 MODULE_TARGETS = $(foreach m,$(MODULES),$(BUILD)/rrpb-$(m)-$(GENERATION).so)
-all: $(BUILD)/librrpb-core.so $(MODULE_TARGETS)
+all: $(BUILD)/librrpb-core.so.1 $(MODULE_TARGETS)
 $(BUILD):
 	mkdir -p $(BUILD)
 $(BUILD)/librrpb-core.so: core/loader.c include/rrpb/abi.h include/rrpb/loader.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS)
+$(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
+	ln -sfn librrpb-core.so $(BUILD)/librrpb-core.so.1
 $(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' $< -o $@
-$(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so | $(BUILD)
+$(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 test: all $(BUILD)/smoke
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
