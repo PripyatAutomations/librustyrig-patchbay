@@ -79,6 +79,13 @@ static bool process(void *instance, const float *in, float *out,
 static bool set_number(void *instance, const char *name, double value) {
     filter_instance *f = instance;
     if (!f || !name || !isfinite(value)) return false;
+    /* The graph's existing filter timer clears history after a prolonged
+     * input gap. Keep that behavior without destroying/recreating the
+     * instance inside a PCM callback. Not a public control pin. */
+    if (!strcmp(name, "reset")) {
+        if (value != 0.) rr_audio_filter_reset(&f->filter);
+        return true;
+    }
     double hz = f->hz, q = f->q;
     if (!strcmp(name, "frequency_hz")) hz = value;
     else if (!strcmp(name, "q")) q = value;
