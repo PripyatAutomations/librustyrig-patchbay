@@ -51,12 +51,28 @@ int main(int argc, char **argv) {
     g_assert_true(blocks[0].instance == before[0]);
     g_assert_true(blocks[1].instance == before[1]);
 
+    /* Force a late create/restore failure AFTER the graph is suspended and
+     * the first instance has already been staged. Nothing may be published.
+     * The provider only creates 16/44.1/48 kHz instances.
+     */
     graph.permit = true;
+    blocks[1].config.rate = 32000;
+    g_assert_cmpint(rrpb_registry_handoff(registry, blocks, 2, &barrier,
+                                          &error), ==, -1);
+    g_assert_nonnull(error);
+    g_clear_pointer(&error, g_free);
+    g_assert_false(graph.paused);
+    g_assert_true(blocks[0].instance == before[0]);
+    g_assert_true(blocks[1].instance == before[1]);
+    g_assert_cmpuint(graph.stopped, ==, 2);
+    g_assert_cmpuint(graph.started, ==, 1);
+    blocks[1].config.rate = 16000;
+
     g_assert_cmpint(rrpb_registry_handoff(registry, blocks, 2, &barrier,
                                           &error), ==, 2);
     g_assert_null(error);
-    g_assert_cmpuint(graph.stopped, ==, 2);
-    g_assert_cmpuint(graph.started, ==, 1);
+    g_assert_cmpuint(graph.stopped, ==, 3);
+    g_assert_cmpuint(graph.started, ==, 2);
     g_assert_false(graph.paused);
     for (unsigned i = 0; i < 2; i++) {
         g_assert_true(blocks[i].instance != before[i]);
@@ -69,7 +85,7 @@ int main(int argc, char **argv) {
     /* Repeated scans/reload requests are a no-op without suspending. */
     g_assert_cmpint(rrpb_registry_handoff(registry, blocks, 2, &barrier,
                                           &error), ==, 0);
-    g_assert_cmpuint(graph.stopped, ==, 2);
+    g_assert_cmpuint(graph.stopped, ==, 3);
     for (unsigned i = 0; i < 2; i++) {
         rrpb_lease_runtime(blocks[i].lease)->destroy(blocks[i].instance);
         rrpb_lease_release(blocks[i].lease);
