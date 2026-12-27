@@ -8,6 +8,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+/* 0 = legacy combined test, 1 = audio family, 2 = DSP family. */
+#ifndef RRPB_UTILITY_FAMILY
+#define RRPB_UTILITY_FAMILY 0
+#endif
+#if RRPB_UTILITY_FAMILY < 0 || RRPB_UTILITY_FAMILY > 2
+#error "Invalid RRPB_UTILITY_FAMILY"
+#endif
 
 #if defined(_WIN32)
 #define RR_PLUGIN_EXPORT __declspec(dllexport)
@@ -24,11 +31,14 @@ typedef struct {
    rr_audio_autonotch_t notch;
 } rr_utility_plugin_t;
 
+#if RRPB_UTILITY_FAMILY != 2
 static const rr_block_plugin_port_v1_t gate_ports[]={
    {"input.pcm",RR_BLOCK_PLUGIN_PCM_F32,false,1},
    {"output.pcm",RR_BLOCK_PLUGIN_PCM_F32,true,1},
    {"control.level",RR_BLOCK_PLUGIN_NUMBER,false,1}
 };
+#endif
+#if RRPB_UTILITY_FAMILY != 1
 static const rr_block_plugin_port_v1_t speech_ports[]={
    {"input.pcm",RR_BLOCK_PLUGIN_PCM_F32,false,1},
    {"output.pcm",RR_BLOCK_PLUGIN_PCM_F32,true,1},
@@ -42,11 +52,16 @@ static const rr_block_plugin_port_v1_t notch_ports[]={
    {"control.sensitivity",RR_BLOCK_PLUGIN_NUMBER,false,1},
    {"output.detect",RR_BLOCK_PLUGIN_BOOLEAN,true,1}
 };
+#endif
 static const rr_block_plugin_class_v1_t classes[]={
+#if RRPB_UTILITY_FAMILY != 1
    {"rr-core:dsp/beep-buster","Beep Buster",notch_ports,5,16000,16000},
    {"rr-core:dsp/speech-detector","Speech Detector",speech_ports,4,16000,48000},
+#endif
+#if RRPB_UTILITY_FAMILY != 2
    {"rr-core:audio/squelch","Squelch",gate_ports,3,16000,48000},
    {"rr-core:audio/cng","Comfort Noise Generator",gate_ports,3,16000,48000}
+#endif
 };
 
 static void *utility_create(const char *type, const rr_block_plugin_instance_v1_t *cfg) {
@@ -54,10 +69,14 @@ static void *utility_create(const char *type, const rr_block_plugin_instance_v1_
       (cfg->rate!=16000 && cfg->rate!=44100 && cfg->rate!=48000))
       return NULL;
    char kind=0;
-   if(!strcmp(type,classes[0].type_id) && cfg->rate==16000)kind='F';
-   else if(!strcmp(type,classes[1].type_id))kind='V';
-   else if(!strcmp(type,classes[2].type_id))kind='S';
-   else if(!strcmp(type,classes[3].type_id))kind='C';
+#if RRPB_UTILITY_FAMILY != 1
+   if(!strcmp(type,"rr-core:dsp/beep-buster") && cfg->rate==16000)kind='F';
+   else if(!strcmp(type,"rr-core:dsp/speech-detector"))kind='V';
+#endif
+#if RRPB_UTILITY_FAMILY != 2
+   if(!strcmp(type,"rr-core:audio/squelch"))kind='S';
+   else if(!strcmp(type,"rr-core:audio/cng"))kind='C';
+#endif
    if(!kind)return NULL;
    rr_utility_plugin_t *u=calloc(1,sizeof(*u));
    if(!u)return NULL;
@@ -156,7 +175,13 @@ static bool utility_restore(void *instance,const rr_block_plugin_state_v1_t *sta
 static const rr_block_plugin_api_v1_t api={
    .abi_version=RR_BLOCK_PLUGIN_ABI_VERSION,
    .struct_size=sizeof(rr_block_plugin_api_v1_t),
+#if RRPB_UTILITY_FAMILY == 1
+   .provider_id="rrpb:audio",
+#elif RRPB_UTILITY_FAMILY == 2
+   .provider_id="rrpb:dsp",
+#else
    .provider_id="rr-core:utility-dsp",
+#endif
    .provider_version="0.1.0",
    .classes=classes,.class_count=sizeof(classes)/sizeof(classes[0]),
    .create=utility_create,.process=utility_process,
@@ -180,16 +205,26 @@ rr_block_plugin_entry_v1(uint32_t version) {
 #define RRPB_SOURCE_REVISION "unknown"
 #endif
 static const rrpb_block_descriptor rrpb_dsp_classes[] = {
+#if RRPB_UTILITY_FAMILY != 1
     { "rr-core:dsp/beep-buster", "Beep Buster", "DSP", 1 },
     { "rr-core:dsp/speech-detector", "Speech Detector", "DSP", 1 },
+#endif
+#if RRPB_UTILITY_FAMILY != 2
     { "rr-core:audio/squelch", "Squelch", "Audio", 1 },
     { "rr-core:audio/cng", "Comfort Noise Generator", "Audio", 1 }
+#endif
 };
 static const rrpb_module_descriptor rrpb_dsp_descriptor = {
     .size=sizeof(rrpb_module_descriptor),
     .abi_version=RRPB_MODULE_ABI_VERSION,
     .abi_fingerprint=RRPB_MODULE_ABI_FINGERPRINT,
+#if RRPB_UTILITY_FAMILY == 1
+    .module_id="rrpb.audio",
+#elif RRPB_UTILITY_FAMILY == 2
+    .module_id="rrpb.dsp",
+#else
     .module_id="rrpb.utility-dsp",
+#endif
     .generation=RRPB_GENERATION,
     .source_revision=RRPB_SOURCE_REVISION,
     .blocks=rrpb_dsp_classes,
