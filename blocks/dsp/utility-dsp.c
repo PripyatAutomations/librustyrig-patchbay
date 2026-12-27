@@ -93,6 +93,11 @@ typedef struct {
 } rr_utility_plugin_state_v2_t;
 
 #if RRPB_UTILITY_FAMILY != 2
+static const rr_block_plugin_port_v1_t source_ports[]={
+   {"output.pcm",RR_BLOCK_PLUGIN_PCM_F32,true,1},
+   {"control.enabled",RR_BLOCK_PLUGIN_BOOLEAN,false,1},
+   {"control.level_db",RR_BLOCK_PLUGIN_NUMBER,false,1}
+};
 static const rr_block_plugin_port_v1_t gate_ports[]={
    {"input.pcm",RR_BLOCK_PLUGIN_PCM_F32,false,1},
    {"output.pcm",RR_BLOCK_PLUGIN_PCM_F32,true,1},
@@ -123,7 +128,8 @@ static const rr_block_plugin_class_v1_t classes[]={
    {"rr-core:audio/squelch","Squelch",gate_ports,3,16000,48000},
    {"rr-core:audio/cng","Comfort Noise Generator",gate_ports,3,16000,48000},
    {"rr-core:audio/noise-gate","Noise Gate",gate_ports,3,16000,48000},
-   {"rr-core:audio/limiter","Limiter / Clipper",gate_ports,3,16000,48000}
+   {"rr-core:audio/limiter","Limiter / Clipper",gate_ports,3,16000,48000},
+   {"rr-core:audio/noise-source","Comfort Noise Source",source_ports,3,16000,16000}
 #endif
 };
 
@@ -142,8 +148,9 @@ static void *utility_create(const char *type, const rr_block_plugin_instance_v1_
    else if(!strcmp(type,"rr-core:audio/cng"))kind='C';
    else if(!strcmp(type,"rr-core:audio/noise-gate"))kind='G';
    else if(!strcmp(type,"rr-core:audio/limiter"))kind='L';
+   else if(!strcmp(type,"rr-core:audio/noise-source"))kind='N';
 #endif
-   if(!kind)return NULL;
+   if(!kind || (kind=='N' && cfg->rate!=16000))return NULL;
    rr_utility_plugin_t *u=calloc(1,sizeof(*u));
    if(!u)return NULL;
    u->kind=kind;
@@ -211,6 +218,12 @@ static bool utility_process(void *instance,const float *in,float *out,
    case 'L':
       rr_audio_limiter_process(&u->limiter,in,out,count);
       return true;
+   case 'N':
+      /* Unlike inline CNG, standalone noise is a graph producer.
+       * The host supplies tick cadence and permission; module owns RNG. */
+      rr_comfort_noise_set(&u->gate.noise,u->level_db,80.f);
+      rr_comfort_noise_process(&u->gate.noise,out,count,control>=.5f);
+      return true;
    case 'C':
       rr_comfort_noise_set(&u->gate.noise,u->level_db,80.f);
       rr_audio_inline_gate_process(&u->gate,in,out,count,-1.f);
@@ -253,7 +266,7 @@ static bool utility_set(void *instance,const char *name,double value) {
       u->notch.max_carriers=(unsigned)value;
    else if(!strcmp(name,"threshold") && u->kind=='V' && value>=0. && value<=1.)
       u->threshold=(float)value;
-   else if(!strcmp(name,"level_db") && u->kind=='C' && value>=-100. && value<=-18.)
+   else if(!strcmp(name,"level_db") && (u->kind=='C'||u->kind=='N') && value>=-100. && value<=-18.)
       u->level_db=(float)value;
    else if(!strcmp(name,"limiter_mode") && u->kind=='L' &&
            value>=0. && value<=2. && floor(value)==value)
