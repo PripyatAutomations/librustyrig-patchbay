@@ -4,12 +4,13 @@ Independently packaged RustyRig patchbay core and block families.
 
 **Bootstrap status:** This currently provides a cross-platform GLib GModule
 loader, versioned module descriptor ABI, generation-aware registry and lease
-pinning, plus logic, routing and timer *descriptor* modules. Debian packages
-are available for core, SDK, logic, routing, and timers. A real executable
-utility-DSP provider has also been copied under blocks/dsp/ and can be built
-separately after installing librustyrig-dev. It does **not** yet execute
-blocks, suspend graphs, migrate instances, monitor files, or integrate with
-rrclient/rrserver/rrpk. The old host implementation remains authoritative.
+pinning, plus logic, routing and timer *descriptor* modules. Executable
+Squelch/CNG and Beep Buster/Speech Detector modules now compile entirely
+from patchbay-owned C DSP sources and headers, without requiring librustyrig.
+They expose the existing processor ABI and can process audio independently.
+**They are not activated by rrclient/rrserver yet:** graph suspend/drain,
+instance handoff and Config > Plugins reload integration remain unfinished.
+rrpk can fetch and package this repository without recompiling librustyrig.
 
 ## Build locally
 
@@ -44,28 +45,31 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
 
 ## Current Debian outputs and further split
 
-Current binary packages are `librustyrig-patchbay-{core,dev,logic,routing,timers}`.
+Current binary packages are
+`librustyrig-patchbay-{core,dev,logic,routing,timers,audio,dsp}`.
 Use Debian profiles `pkg.rrpb.<component>-only` for targeted binary builds.
-DSP, audio, controls, meters, generators and transports still require proper
-host-runtime integration and/or later-stage builds. The utility-DSP code is
-not installed by the core package, avoiding a dependency cycle with
-librustyrig-dev. The rrpk build DAG includes this repository. Generic wires and graph connection semantics remain
-shared. Runtime audio processing stays in fwdsp, never GTK or rrserver.
+Audio and DSP packages own their processing code and do not depend on
+librustyrig libraries; all seven binary packages come from this repo.
+Controls, meters, generators and transports remain to be extracted.
+Generic wires and graph connections stay shared in the host graph engine.
+GStreamer execution remains exclusively in fwdsp; basic native DSP
+processing is part of these standalone block modules.
 
-## Additional executable DSP provider
+## Executable modules
 
-After installing `librustyrig-dev`, run `make test-utility-dsp` to build
-and exercise the extracted Beep Buster, Speech Detector, Squelch and CNG
-provider. This exposes both the existing processor ABI and the new patchbay
-module descriptor. It remains **inactive** in the installed client/server graph
-until graph-owned suspend/drain/swap is implemented. The original
-librustyrig provider stays installed in the meantime.
+Run `make test` to build and test the modules. `make test-utility-dsp`
+exercises save/restore and PCM processing for both families. The modules
+export `rrpb_module_query` plus the established
+`rr_block_plugin_entry_v1` runtime interface. The DSP symbols inside each
+module are hidden to avoid collisions with the legacy librustyrig runtime.
+The host still owns the active instances until suspend/drain/swap is wired.
+The legacy utility provider remains available during the migration.
 
 ## Next migration steps
 
 1. Add host graph quiescence and transactional instance handoff.
 2. Add module block factory/runtime hooks with schema migrations.
-3. Move existing host-neutral block implementations, preserving saved IDs.
-4. Package each component independently and teach rrpk `--package`.
+3. Continue extracting host-neutral block implementations with stable IDs.
+4. Extend targeted packaging to additional block families.
 5. Add Config > Plugins manual reload and filesystem-watch notifications.
 6. Test live local/remote graph upgrades and active-TX safety.
