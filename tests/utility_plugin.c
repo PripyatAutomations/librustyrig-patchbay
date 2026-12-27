@@ -36,6 +36,25 @@ int main(int argc,char **argv) {
          assert(api->get_number(old,"frequency_hz",&hz) && hz==2400.);
          assert(api->get_number(old,"q",&q) && q==1.25);
       }
+      if (!strcmp(klass->type_id,"rr-core:audio/squelch") ||
+          !strcmp(klass->type_id,"rr-core:audio/cng")) {
+         double result=0.;
+         assert(api->set_number(old,"adaptive",1.));
+         assert(api->set_number(old,"offset_db",20.));
+         assert(api->set_number(old,"comfort",0.));
+         assert(api->get_number(old,"adaptive",&result) && result==1.);
+         assert(api->get_number(old,"offset_db",&result) && result==20.);
+         assert(api->get_number(old,"comfort",&result) && result==0.);
+         assert(!api->set_number(old,"offset_db",100.));
+         if (!strcmp(klass->type_id,"rr-core:audio/squelch")) {
+            assert(api->set_number(old,"squelch_threshold",.45));
+            assert(api->get_number(old,"squelch_threshold",&result) &&
+                   fabs(result-.45)<.00001);
+         } else {
+            assert(api->set_number(old,"level_db",-45.));
+            assert(api->get_number(old,"level_db",&result) && result==-45.);
+         }
+      }
       float in[320]={0},out[320]={0};
       for(size_t k=0;k<320;k++) in[k]=.1f*sinf((float)k*.05f);
       assert(api->process(old,in,out,320,.5f));
