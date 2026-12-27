@@ -61,7 +61,7 @@ typedef struct {
 } test_utility_state_v3_t;
 int main(int argc,char **argv) {
    assert((argc==2 || argc==3) && g_module_supported());
-   unsigned expected=argc==3?(unsigned)atoi(argv[2]):4;
+   unsigned expected=argc==3?(unsigned)atoi(argv[2]):5;
    GModule *m=g_module_open(argv[1],G_MODULE_BIND_LOCAL);
    if(!m) { fprintf(stderr,"%s\n",g_module_error()); return 1; }
    rr_block_plugin_entry_v1_fn entry=NULL;
@@ -116,7 +116,8 @@ int main(int argc,char **argv) {
       }
       if ((!strcmp(api->provider_id,"rrpb:audio") ||
            !strcmp(api->provider_id,"rrpb:dsp")) &&
-          strcmp(klass->type_id,"rr-core:audio/limiter")) {
+          strcmp(klass->type_id,"rr-core:audio/limiter") &&
+          strcmp(klass->type_id,"rr-core:audio/noise-source")) {
          test_utility_state_v1_t legacy={0};
          legacy.rate=16000;
          legacy.kind=!strcmp(klass->type_id,"rr-core:audio/squelch") ? 'S' :
@@ -150,6 +151,25 @@ int main(int argc,char **argv) {
             .capacity=sizeof(v2),.bytes=(uint8_t *)&v2
          };
          assert(api->load_state(fresh,&state2));
+      }
+      if (!strcmp(klass->type_id,"rr-core:audio/noise-source")) {
+         /* The source follows each exact PCM clock without resampling. */
+         for(unsigned i=0;i<3;i++) {
+            unsigned rate=(unsigned[]){16000,44100,48000}[i];
+            rr_block_plugin_instance_v1_t cfg={"test.cng.hq",rate,1};
+            void *source=api->create(klass->type_id,&cfg);
+            assert(source);
+            assert(api->set_number(source,"level_db",-45.));
+            double level=0.;
+            assert(api->get_number(source,"level_db",&level) && level==-45.);
+            unsigned count=rate/50u;
+            float silence[960]={0}, pcm[960]={0};
+            assert(api->process(source,silence,pcm,count,0.f));
+            for(unsigned n=0;n<count;n++)assert(pcm[n]==0.f);
+            assert(api->process(source,silence,pcm,count,1.f));
+            for(unsigned n=0;n<count;n++)assert(isfinite(pcm[n]));
+            api->destroy(source);
+         }
       }
       if (!strcmp(klass->type_id,"rr-core:audio/limiter")) {
          double result=0.;
