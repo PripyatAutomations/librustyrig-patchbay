@@ -97,6 +97,14 @@ static bool get_number(const void *instance,const char *property,double *value) 
    else if(!strcmp(property,"detected_hz"))*value=t->detected_hz;
    else if(!strcmp(property,"level_dbfs"))*value=t->level_dbfs;
    else if(!strcmp(property,"purity"))*value=t->purity;
+   else if(!strcmp(property,"samples_until_analysis")) {
+      /* Let the host timestamp COS/KEY edges at the exact next window
+       * boundary without leaking provider-owned DSP state or layout. */
+      const unsigned remaining=t->filled<t->window ?
+         t->window-t->filled :
+         t->since_analysis<t->hop ? t->hop-t->since_analysis : 1u;
+      *value=remaining ? (double)remaining : 1.;
+   }
    else return false;
    return true;
 }
