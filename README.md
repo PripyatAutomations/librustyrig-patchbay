@@ -58,7 +58,7 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
 ## Current Debian outputs and further split
 
 Current binary packages are
-`librustyrig-patchbay-{core,dev,logic,routing,timers,audio,dsp,filters}`.
+`librustyrig-patchbay-{core,dev,logic,routing,timers,audio,dsp,filters,detectors}`.
 Use Debian profiles `pkg.rrpb.<component>-only` for targeted binary builds.
 Audio and DSP packages own their processing code and do not depend on
 librustyrig libraries; all eight binary packages come from this repo.
@@ -79,9 +79,11 @@ The old C structs may also remain for profile migration or diagnostics;
 their presence does not mean the native processor path is used.
 
 Not yet extracted into executable modules:
-- Client Tone Detector, control widgets, indicators/meters, generators,
-  native selector/output-switch DSP, script-backed timers, recorder and
-  transport adapters.
+- Client controls, indicators/meters, generators, native
+  selector/output-switch DSP, script-backed timers, recorder and transport
+  adapters. Tone Detector PCM and spectral state have moved into the
+  standalone `rrpb.detectors` module for SDK-enabled client builds;
+  the host still resolves CV bindings and publishes COS.
 - Server-owned tone detector and CW edge tracking, server graph execution
   bindings, physical/virtual radio backends and transport endpoints.
 - Cross-platform Windows/macOS module packaging and full loader parity.
