@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <stdio.h>
 /* 0 = legacy combined test, 1 = audio family, 2 = DSP family. */
 #ifndef RRPB_UTILITY_FAMILY
 #define RRPB_UTILITY_FAMILY 0
@@ -128,6 +129,12 @@ static bool utility_process(void *instance,const float *in,float *out,
    switch(u->kind) {
    case 'F':
       if(u->bypass || u->reduction_db<=0.f) {
+         /* True bypass must discard stale detector/IIR history. */
+         memset(u->notch.tracks,0,sizeof(u->notch.tracks));
+         u->notch.window_count=0;
+         u->notch.active_count=u->notch.hold_frames=0;
+         u->notch.frequency_hz=u->notch.candidate_hz=
+            u->notch.steady_hz=u->notch.blend=0.f;
          memcpy(out,in,count*sizeof(*out));
       } else {
          u->notch.sensitivity=u->sensitivity;
@@ -157,6 +164,30 @@ static bool utility_set(void *instance,const char *name,double value) {
       u->sensitivity=(float)value;
    else if(!strcmp(name,"bypass") && u->kind=='F' && (value==0. || value==1.))
       u->bypass=value!=0.;
+   else if(u->kind=='F' && !strcmp(name,"cw_enabled") &&
+           (value==0. || value==1.))
+      u->notch.cw_enabled=value!=0.;
+   else if(u->kind=='F' && !strcmp(name,"carrier_enabled") &&
+           (value==0. || value==1.))
+      u->notch.carrier_enabled=value!=0.;
+   else if(u->kind=='F' && !strcmp(name,"cw_tail_ms") &&
+           value>=100. && value<=30000.)
+      u->notch.cw_tail_ms=u->notch.hold_ms=(float)value;
+   else if(u->kind=='F' && !strcmp(name,"carrier_tail_ms") &&
+           value>=1000. && value<=120000.)
+      u->notch.carrier_tail_ms=(float)value;
+   else if(u->kind=='F' && !strcmp(name,"cw_detect_ms") &&
+           value>=40. && value<=2000.)
+      u->notch.cw_detect_ms=(float)value;
+   else if(u->kind=='F' && !strcmp(name,"carrier_detect_ms") &&
+           value>=100. && value<=10000.)
+      u->notch.carrier_detect_ms=(float)value;
+   else if(u->kind=='F' && !strcmp(name,"max_cw") &&
+           value>=0. && value<=4. && floor(value)==value)
+      u->notch.max_cw=(unsigned)value;
+   else if(u->kind=='F' && !strcmp(name,"max_carriers") &&
+           value>=0. && value<=2. && floor(value)==value)
+      u->notch.max_carriers=(unsigned)value;
    else if(!strcmp(name,"threshold") && u->kind=='V' && value>=0. && value<=1.)
       u->threshold=(float)value;
    else if(!strcmp(name,"level_db") && u->kind=='C' && value>=-100. && value<=-18.)
@@ -189,6 +220,28 @@ static bool utility_get(const void *instance,const char *name,double *out) {
    else if(!strcmp(name,"reduction_db") && u->kind=='F')*out=u->reduction_db;
    else if(!strcmp(name,"sensitivity") && u->kind=='F')*out=u->sensitivity;
    else if(!strcmp(name,"bypass") && u->kind=='F')*out=u->bypass;
+   else if(u->kind=='F' && !strcmp(name,"notch_count"))*out=u->notch.active_count;
+   else if(u->kind=='F' && !strcmp(name,"notch_hz"))*out=u->notch.frequency_hz;
+   else if(u->kind=='F' && !strcmp(name,"cw_enabled"))*out=u->notch.cw_enabled;
+   else if(u->kind=='F' && !strcmp(name,"carrier_enabled"))*out=u->notch.carrier_enabled;
+   else if(u->kind=='F' && !strcmp(name,"cw_tail_ms"))*out=u->notch.cw_tail_ms;
+   else if(u->kind=='F' && !strcmp(name,"carrier_tail_ms"))*out=u->notch.carrier_tail_ms;
+   else if(u->kind=='F' && !strcmp(name,"cw_detect_ms"))*out=u->notch.cw_detect_ms;
+   else if(u->kind=='F' && !strcmp(name,"carrier_detect_ms"))*out=u->notch.carrier_detect_ms;
+   else if(u->kind=='F' && !strcmp(name,"max_cw"))*out=u->notch.max_cw;
+   else if(u->kind=='F' && !strcmp(name,"max_carriers"))*out=u->notch.max_carriers;
+   else if(u->kind=='F' && !strncmp(name,"track.",6)) {
+      unsigned index=0;char field[32]={0};char extra=0;
+      if(sscanf(name,"track.%u.%31[a-z_] %c",&index,field,&extra)!=2 ||
+         index>=RR_AUDIO_AUTONOTCH_TRACKS)return false;
+      const rr_audio_notch_track_t *t=&u->notch.tracks[index];
+      if(!strcmp(field,"hz"))*out=t->hz;
+      else if(!strcmp(field,"blend"))*out=t->blend;
+      else if(!strcmp(field,"hold_frames"))*out=t->hold_frames;
+      else if(!strcmp(field,"mode"))*out=t->mode;
+      else if(!strcmp(field,"observed"))*out=t->observed;
+      else return false;
+   }
    else if(!strcmp(name,"threshold") && u->kind=='V')*out=u->threshold;
    else if(!strcmp(name,"level_db") && u->kind=='C')*out=u->level_db;
    else if(!strcmp(name,"squelch_threshold") && u->kind=='S')*out=u->threshold;
