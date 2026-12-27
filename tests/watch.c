@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include <rrpb/loader.h>
 #include <glib.h>
+#include <gmodule.h>
 #include <glib/gstdio.h>
 #include <stdio.h>
 
