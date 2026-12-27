@@ -29,6 +29,8 @@ $(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 |
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 test: all $(BUILD)/smoke $(BUILD)/test-utility-plugin
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
+	./$(BUILD)/smoke ./$(BUILD)/rrpb-audio-$(GENERATION).so rr-core:audio/squelch rrpb.audio
+	./$(BUILD)/smoke ./$(BUILD)/rrpb-dsp-$(GENERATION).so rr-core:dsp/beep-buster rrpb.dsp
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 2
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
 install: all
