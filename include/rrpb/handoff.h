@@ -81,4 +81,14 @@ typedef struct {
 int rrpb_timer_handoff(rrpb_registry *registry, rrpb_live_timer *nodes,
                        size_t count, const rrpb_graph_barrier *barrier,
                        char **error);
+/* Stateless measurement provider. A graph owner holds exactly one lease
+ * per live meter (or shares a pinned lease if callbacks are serialized).
+ * Preserve graph-owned measurement snapshots, source subscriptions and UI. */
+typedef struct {
+    const char *type_id;
+    rrpb_lease *lease;
+} rrpb_live_meter;
+int rrpb_meter_handoff(rrpb_registry *registry, rrpb_live_meter *nodes,
+                       size_t count, const rrpb_graph_barrier *barrier,
+                       char **error);
 #endif
