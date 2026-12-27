@@ -25,6 +25,19 @@ unsigned rrpb_registry_scan(rrpb_registry *registry, const char *directory,
 /* Acquires the newest registered implementation of a stable block type.
  * The lease pins its library and all descriptor/function pointers.
  */
+/* Optional GIO filesystem monitor on a trusted module directory.
+ * Notifications are dispatched on the owning GLib main context and only
+ * register new immutable generations; running instances are NOT swapped.
+ * Call rrpb_watch_free() before freeing the registry. Never watch arbitrary
+ * directories supplied by graph files or remote clients. */
+typedef struct rrpb_watch rrpb_watch;
+typedef void (*rrpb_watch_changed_fn)(unsigned added, unsigned rejected,
+                                      void *user_data);
+rrpb_watch *rrpb_registry_watch(rrpb_registry *registry,
+                                const char *directory,
+                                rrpb_watch_changed_fn changed,
+                                void *user_data, char **error);
+void rrpb_watch_free(rrpb_watch *watch);
 rrpb_lease *rrpb_registry_acquire(rrpb_registry *registry, const char *type_id);
 /* Pin one exact module generation for host-controlled migration/rollback.
  * Returns NULL when that generation does not provide the requested type.
