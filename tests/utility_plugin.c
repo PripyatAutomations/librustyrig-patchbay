@@ -18,6 +18,16 @@ typedef struct {
    rr_speech_detector_t vad;
    rr_audio_autonotch_t notch;
 } test_utility_state_v1_t;
+typedef struct {
+   char kind;
+   uint32_t rate;
+   float threshold,level_db,reduction_db,sensitivity,score;
+   bool bypass,adaptive,comfort;
+   float offset_db;
+   rr_audio_inline_gate_t gate;
+   rr_speech_detector_t vad;
+   rr_audio_autonotch_t notch;
+} test_utility_state_v2_t;
 int main(int argc,char **argv) {
    assert((argc==2 || argc==3) && g_module_supported());
    unsigned expected=argc==3?(unsigned)atoi(argv[2]):4;
@@ -73,8 +83,9 @@ int main(int argc,char **argv) {
             assert(api->get_number(old,"level_db",&result) && result==-45.);
          }
       }
-      if (!strcmp(api->provider_id,"rrpb:audio") ||
-          !strcmp(api->provider_id,"rrpb:dsp")) {
+      if ((!strcmp(api->provider_id,"rrpb:audio") ||
+           !strcmp(api->provider_id,"rrpb:dsp")) &&
+          strcmp(klass->type_id,"rr-core:audio/limiter")) {
          test_utility_state_v1_t legacy={0};
          legacy.rate=16000;
          legacy.kind=!strcmp(klass->type_id,"rr-core:audio/squelch") ? 'S' :
@@ -98,6 +109,25 @@ int main(int argc,char **argv) {
          assert(api->load_state(fresh,&oldstate));
          oldstate.length--;
          assert(!api->load_state(fresh,&oldstate));
+         test_utility_state_v2_t v2={0};
+         v2.kind=legacy.kind;
+         v2.rate=16000;
+         v2.adaptive=true;
+         v2.offset_db=15.f;
+         rr_block_plugin_state_v1_t state2={
+            .format_version=2,.length=sizeof(v2),
+            .capacity=sizeof(v2),.bytes=(uint8_t *)&v2
+         };
+         assert(api->load_state(fresh,&state2));
+      }
+      if (!strcmp(klass->type_id,"rr-core:audio/limiter")) {
+         double result=0.;
+         assert(api->set_number(old,"limiter_mode",2.));
+         assert(api->set_number(old,"ceiling_db",-12.));
+         assert(api->get_number(old,"limiter_mode",&result) && result==2.);
+         assert(api->get_number(old,"ceiling_db",&result) && result==-12.);
+         assert(!api->set_number(old,"limiter_mode",3.));
+         assert(!api->set_number(old,"ceiling_db",2.));
       }
       if (!strcmp(klass->type_id,"rr-core:dsp/beep-buster")) {
          double value=0.;
