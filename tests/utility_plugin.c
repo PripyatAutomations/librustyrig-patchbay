@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-#include <librustyrig/block.plugin.h>
+#include <rrpb/block.runtime.h>
 #include <gmodule.h>
 #include <assert.h>
 #include <stdlib.h>
