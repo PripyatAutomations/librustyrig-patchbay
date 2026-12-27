@@ -2,14 +2,14 @@ Source: librustyrig-patchbay
 Section: libs
 Priority: optional
 Maintainer: Pripyat Automations <dangerousdevices@istabpeople.com>
-Build-Depends: debhelper-compat (= 13), pkg-config, libglib2.0-dev
+Build-Depends: debhelper-compat (= 13), pkg-config, libglib2.0-dev, librustyrig-dev (>= 0.1) <!pkg.rrpb.bootstrap-only !pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only>
 Standards-Version: 4.7.2
 Rules-Requires-Root: no
 Homepage: https://github.com/PripyatAutomations/librustyrig-patchbay
 
 Package: librustyrig-patchbay-core
 Architecture: any
-Build-Profiles: <!pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only>
+Build-Profiles: <!pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only>
 Multi-Arch: same
 Depends: ${shlibs:Depends}, ${misc:Depends}
 Description: RustyRig patchbay loadable block registry and ABI
@@ -17,7 +17,7 @@ Description: RustyRig patchbay loadable block registry and ABI
 
 Package: librustyrig-patchbay-dev
 Architecture: any
-Build-Profiles: <!pkg.rrpb.core-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only>
+Build-Profiles: <!pkg.rrpb.core-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only>
 Multi-Arch: same
 Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), libglib2.0-dev, ${misc:Depends}
 Description: Development SDK for RustyRig patchbay blocks
@@ -25,21 +25,35 @@ Description: Development SDK for RustyRig patchbay blocks
 
 Package: librustyrig-patchbay-logic
 Architecture: any
-Build-Profiles: <!pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only>
+Build-Profiles: <!pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only>
 Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), ${misc:Depends}
 Description: RustyRig patchbay logic descriptor module
  Versioned logic and constant block metadata. Execution remains host-owned.
 
 Package: librustyrig-patchbay-routing
 Architecture: any
-Build-Profiles: <!pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.timers-only>
+Build-Profiles: <!pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only>
 Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), ${misc:Depends}
 Description: RustyRig patchbay routing descriptor module
  Versioned routing and switch block metadata. Execution remains host-owned.
 
 Package: librustyrig-patchbay-timers
 Architecture: any
-Build-Profiles: <!pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only>
+Build-Profiles: <!pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only>
 Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), ${misc:Depends}
 Description: RustyRig patchbay timer descriptor module
  Versioned timer block metadata. Execution remains host-owned.
+
+Package: librustyrig-patchbay-audio
+Architecture: any
+Build-Profiles: <!pkg.rrpb.bootstrap-only !pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.dsp-only>
+Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), librustyrig1, ${shlibs:Depends}, ${misc:Depends}
+Description: RustyRig patchbay audio processors
+ Loadable Squelch and Comfort Noise Generator processing blocks.
+
+Package: librustyrig-patchbay-dsp
+Architecture: any
+Build-Profiles: <!pkg.rrpb.bootstrap-only !pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only>
+Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), librustyrig1, ${shlibs:Depends}, ${misc:Depends}
+Description: RustyRig patchbay DSP processors
+ Loadable Beep Buster and Speech Detector processing blocks.
