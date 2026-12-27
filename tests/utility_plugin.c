@@ -28,6 +28,24 @@ int main(int argc,char **argv) {
       for(size_t k=0;k<320;k++) in[k]=.1f*sinf((float)k*.05f);
       assert(api->process(old,in,out,320,.5f));
       for(size_t k=0;k<320;k++) assert(isfinite(out[k]));
+      if(!strcmp(klass->type_id,"rr-core:audio/squelch")) {
+         double threshold=0;
+         assert(api->set_number(old,"threshold",.75));
+         assert(api->get_number(old,"threshold",&threshold));
+         assert(fabs(threshold-.75)<1e-5);
+      }
+      if(!strcmp(klass->type_id,"rr-core:dsp/speech-detector")) {
+         double threshold=0;
+         assert(api->process(old,in,out,320,.8f));
+         assert(api->get_number(old,"threshold",&threshold));
+         assert(fabs(threshold-.8)<1e-5);
+      }
+      if(!strcmp(klass->type_id,"rr-core:audio/cng")) {
+         double level=0;
+         assert(api->process(old,in,out,320,-63.f));
+         assert(api->get_number(old,"level_db",&level));
+         assert(fabs(level+63.)<1e-5);
+      }
       uint8_t buf[RR_BLOCK_PLUGIN_MAX_STATE_BYTES];
       rr_block_plugin_state_v1_t state={.bytes=buf,.capacity=sizeof(buf)};
       assert(api->save_state(old,&state));
