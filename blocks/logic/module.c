@@ -24,13 +24,13 @@ static const rrpb_block_descriptor blocks[] = {
  * The normalized 0..10 V domain supports analog NOT inversion as well
  * as thresholded Boolean gates (>= 5 V is true).
  */
-static const char *const pair[] = {"A", "B"};
-static const char *const unary[] = {"IN"};
+static const char *const pair[] = {"in_a", "in_b"};
+static const char *const unary[] = {"in_a"};
 static const rrpb_control_class_v1 controls[] = {
-    {"gate:AND",pair,2,"OUT"}, {"gate:OR",pair,2,"OUT"},
-    {"gate:XOR",pair,2,"OUT"}, {"gate:NOT",unary,1,"OUT"},
+    {"gate:AND",pair,2,"out_a"}, {"gate:OR",pair,2,"OUT"},
+    {"gate:XOR",pair,2,"OUT"}, {"gate:NOT",unary,1,"out_a"},
     {"gate:NAND",pair,2,"OUT"}, {"gate:NOR",pair,2,"OUT"},
-    {"gate:XNOR",pair,2,"OUT"}, {"true",NULL,0,"OUT"},
+    {"gate:XNOR",pair,2,"OUT"}, {"true",NULL,0,"out_a"},
     {"false",NULL,0,"OUT"}
 };
 static bool logic_evaluate(const char *id, const double *v,
