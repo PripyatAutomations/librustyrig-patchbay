@@ -31,6 +31,10 @@ int main(int argc,char **argv) {
          assert(api->get_number(old,"frequency_hz",&hz) && hz==2400.);
          assert(api->get_number(old,"q",&q) && q==1.25);
          assert(!api->set_number(old,"q",-1.));
+         assert(!api->set_number(old,"frequency_hz",NAN));
+         assert(api->set_number(old,"reset",1.));
+         assert(api->get_number(old,"frequency_hz",&hz) && hz==2400.);
+         assert(api->get_number(old,"q",&q) && q==1.25);
       }
       float in[320]={0},out[320]={0};
       for(size_t k=0;k<320;k++) in[k]=.1f*sinf((float)k*.05f);
