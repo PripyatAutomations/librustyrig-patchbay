@@ -59,11 +59,11 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
 ## Current Debian outputs and further split
 
 Current binary packages are
-`librustyrig-patchbay-{core,dev,logic,routing,timers,meters,audio,dsp,filters,detectors,switches}`.
+`librustyrig-patchbay-{core,dev,logic,routing,timers,meters,generators,audio,dsp,filters,detectors,switches}`.
 Use Debian profiles `pkg.rrpb.<component>-only` for targeted binary builds.
 Audio and DSP packages own their processing code and do not depend on
 librustyrig libraries; all ten binary packages come from this repo.
-Control widgets, host meter display state, generators and transports remain to be extracted; the voltage/PCM meter measurement provider is now standalone.
+Control widgets, host meter display state, recorder I/O and physical/network transports remain host-owned. Native PCM generator processing and voltage/PCM meter measurement are now standalone.
 The client activates low/band/high-pass filters through the installed filters
 module; older built-in code remains for SDKless builds until platform
 packaging and runtime parity are complete.
@@ -80,7 +80,7 @@ The old C structs may also remain for profile migration or diagnostics;
 their presence does not mean the native processor path is used.
 
 Not yet extracted into executable modules:
-- Client control widgets, meter presentation, generators, host timer scheduling,
+- Client control widgets, meter presentation, recorder and transport adapters,
   recorder and transport adapters. Tone Detector PCM/spectral state is in
   `rrpb.detectors`; 1->8 and 8->1 PCM selection is in `rrpb.switches`.
   Their host still owns CV, source clock conversion, graph wires and
@@ -114,7 +114,7 @@ still fail closed. Its lease is intentionally retained for the process lifetime,
 not hot-swapped while any graph callback can reference it.
 
 **Migration remaining:** SDKless platforms still use legacy evaluation.
-Remote/server graph execution, controls/indicators, timer host bindings, generators,
+Remote/server graph execution, controls/indicators and calendar scheduling,
 transports and additional DSP families still require module-backed integration.
 The client now supports a quiesced logic-module handoff and retires unleased
 generations; this does not yet constitute full client/server block modularity.
@@ -191,7 +191,7 @@ IDs; repeating deadlines coalesce late callbacks and reject overflow.
 The host supplies monotonic milliseconds to duration/delay/repeat timers and
 wall-clock deadlines to daily/solar timers. The host remains responsible for
 calendar calculations, script events, scheduling, and preserving state during
-module handoff. **No client or server timer graph has been switched over yet.**
+module handoff. **The client uses module transitions for monotonic duration, delay and repeat timers; daily and solar policy remains host-calculated. Server scheduler integration is pending.**
 `make test` includes the standalone timer runtime/registry regression.
 
 ## Native meter module (prerelease)
@@ -205,3 +205,23 @@ when unavailable. The meter module does not own graph subscriptions or PTT.
 Server meter integration, all indicator/control families, recorder and transport
 ownership remain separate work; do not mistake descriptor presence for runtime
 integration.
+
+## Native generators and hot handoff
+
+The separately packaged GPL-2.0-only `rrpb.generators` provider runs all six
+existing software PCM sources (sine, two-tone, sweep, white/pink noise,
+silence). It retains the existing 16/44.1/48 kHz and mono/stereo semantics,
+with per-instance phase/noise history saved through the versioned generator
+API. `rrpb_generator_handoff` stages a newer immutable generation behind
+a host-provided quiescence/PTT barrier, restores state, then atomically swaps
+live leases; failure rolls back without breaking graph cables. Client utility
+generator blocks use this path when built with the patchbay SDK; SDK-less
+builds retain the earlier built-in implementation. A missing native provider
+produces digital silence without deleting saved wiring.
+
+The SDK also provides `rrpb_timer_handoff` and `rrpb_meter_handoff` for
+headless client, TUI and server hosts. These leave graph IDs, rendered widgets,
+control source snapshots and clock subscriptions with the host. The GTK UI is
+not a module dependency. No client/server restart is needed to adopt a new
+compatible generation once the owning graph implements the callback barrier.
+Server execution and all-OS packaging parity are still to be validated.
