@@ -86,7 +86,12 @@ static void *utility_create(const char *type, const rr_block_plugin_instance_v1_
    u->level_db=-48.f;
    u->reduction_db=30.f;
    u->sensitivity=5.f;
-   rr_audio_inline_gate_init(&u->gate,cfg->rate,1,0xBED00001u);
+   /* Each independently placed CNG/gate instance gets its own stable
+    * random sequence. The old global seed correlated two parallel blocks. */
+   uint32_t seed=UINT32_C(2166136261);
+   for(const unsigned char *p=(const unsigned char *)cfg->instance_id;
+       *p;p++)seed=(seed^*p)*UINT32_C(16777619);
+   rr_audio_inline_gate_init(&u->gate,cfg->rate,1,seed);
    rr_speech_detector_init(&u->vad,cfg->rate);
    rr_audio_autonotch_init(&u->notch);
    if(kind=='S')rr_audio_squelch_set(&u->gate.gate,.6f,.4f);
