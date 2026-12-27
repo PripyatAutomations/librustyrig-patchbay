@@ -8,8 +8,9 @@ pinning, plus logic, routing and timer *descriptor* modules. Executable
 Squelch/CNG and Beep Buster/Speech Detector modules now compile entirely
 from patchbay-owned C DSP sources and headers, without requiring librustyrig.
 They expose the existing processor ABI and can process audio independently.
-**They are not activated by rrclient/rrserver yet:** graph suspend/drain,
-instance handoff and Config > Plugins reload integration remain unfinished.
+The client can activate the native Speech Detector where the SDK is
+installed. Other graph blocks still use their existing execution paths until
+host-owned state, control pins and safe reload semantics are migrated.
 rrpk can fetch and package this repository without recompiling librustyrig.
 
 ## Build locally
@@ -44,8 +45,8 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
 - On Linux, dpkg can remove the previous pathname while a mapped module
   remains loaded. Windows loaders require distinct filenames and staged upgrades.
 - Production reload must suspend, quiesce and drain the graph, safely handle
-  TX/PTT, validate and migrate state, then resume or roll back. This transaction
-  is **not implemented** in the bootstrap loader.
+  TX/PTT, validate and migrate state, then resume or roll back. The reusable core now provides this transaction, but every host must still
+  implement its own correct callback/PTT barrier.
 
 ## Current Debian outputs and further split
 
@@ -53,7 +54,7 @@ Current binary packages are
 `librustyrig-patchbay-{core,dev,logic,routing,timers,audio,dsp,filters}`.
 Use Debian profiles `pkg.rrpb.<component>-only` for targeted binary builds.
 Audio and DSP packages own their processing code and do not depend on
-librustyrig libraries; all seven binary packages come from this repo.
+librustyrig libraries; all eight binary packages come from this repo.
 Controls, meters, generators and transports remain to be extracted. The filters module currently has executable low/band/high-pass processor classes, but the host must still activate them.
 Generic wires and graph connections stay shared in the host graph engine.
 GStreamer execution remains exclusively in fwdsp; basic native DSP
@@ -66,8 +67,9 @@ exercises save/restore and PCM processing for both families. The modules
 export `rrpb_module_query` plus the established
 `rr_block_plugin_entry_v1` runtime interface. The DSP symbols inside each
 module are hidden to avoid collisions with the legacy librustyrig runtime.
-The host still owns the active instances until suspend/drain/swap is wired.
-The legacy utility provider remains available during the migration.
+Host-owned graph wiring and identity remain distinct from the module-owned
+runtime state. The client has an initial VAD integration; other processors
+continue to use their legacy runtime until behavior parity is proven.
 
 ## Next migration steps
 
