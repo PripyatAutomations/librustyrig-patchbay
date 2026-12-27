@@ -8,9 +8,12 @@ pinning, plus logic, routing and timer *descriptor* modules. Executable
 Squelch/CNG and Beep Buster/Speech Detector modules now compile entirely
 from patchbay-owned C DSP sources and headers, without requiring librustyrig.
 They expose the existing processor ABI and can process audio independently.
-On SDK-enabled client builds, logic gates, Speech Detector, Squelch,
-CNG, and native low/band/high-pass filters now execute through leased
-module generations rather than legacy DSP/control callbacks. Missing
+On SDK-enabled client builds, logic gates, Speech Detector, Beep Buster,
+Squelch, CNG, Noise Gate, Limiter/Clipper, and native low/band/high-pass
+filters execute through leased module generations rather than legacy DSP/
+control callbacks. Beep Buster exposes six notch-track telemetry rows.
+Audio/DSP state now uses version 3 with backwards-compatible v1/v2 reload;
+the client can activate modules added after graph creation. Missing
 providers fail closed (audio blocks silence their output; detectors mark
 the control state invalid), and logic/DSP reloads defer while TX is active.
 Other graph blocks still use their existing execution paths until host-owned
@@ -66,6 +69,27 @@ packaging and runtime parity are complete.
 Generic wires and graph connections stay shared in the host graph engine.
 GStreamer execution remains exclusively in fwdsp; basic native DSP
 processing is part of these standalone block modules.
+
+## Migration boundary (v1.2.1-pre)
+
+The client is modular for the native signal processors listed above, **when
+built against the patchbay SDK**. Legacy processing remains compiled on
+SDK-less platforms while module DLL/dylib installation is not implemented.
+The old C structs may also remain for profile migration or diagnostics;
+their presence does not mean the native processor path is used.
+
+Not yet extracted into executable modules:
+- Client Tone Detector, control widgets, indicators/meters, generators,
+  native selector/output-switch DSP, script-backed timers, recorder and
+  transport adapters.
+- Server-owned tone detector and CW edge tracking, server graph execution
+  bindings, physical/virtual radio backends and transport endpoints.
+- Cross-platform Windows/macOS module packaging and full loader parity.
+
+Module generation swaps must still respect server and client PTT interlocks.
+No module receives TX authorization by virtue of producing PCM or CV.
+Graph ownership, wiring, stable IDs and Local/Remote editor state are host
+responsibilities; GStreamer stays in fwdsp.
 
 ## Executable modules
 
