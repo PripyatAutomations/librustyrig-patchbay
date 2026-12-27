@@ -71,4 +71,14 @@ typedef struct {
 int rrpb_control_handoff(rrpb_registry *registry,
                          rrpb_live_control *nodes, size_t count,
                          const rrpb_graph_barrier *barrier, char **error);
+/* Portable timer handoff: the live schedule, wall/monotonic clock domain,
+ * count and graph identity remain owned by the client/server/TUI. */
+typedef struct {
+    const char *type_id;
+    rrpb_lease *lease;
+    rrpb_timer_state_v1 state;
+} rrpb_live_timer;
+int rrpb_timer_handoff(rrpb_registry *registry, rrpb_live_timer *nodes,
+                       size_t count, const rrpb_graph_barrier *barrier,
+                       char **error);
 #endif
