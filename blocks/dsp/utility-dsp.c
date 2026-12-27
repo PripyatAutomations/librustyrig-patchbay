@@ -504,7 +504,8 @@ static const rrpb_block_descriptor rrpb_dsp_classes[] = {
     { "rr-core:audio/squelch", "Squelch", "Audio", 1 },
     { "rr-core:audio/cng", "Comfort Noise Generator", "Audio", 1 },
     { "rr-core:audio/noise-gate", "Noise Gate", "Audio", 1 },
-    { "rr-core:audio/limiter", "Limiter / Clipper", "Audio", 1 }
+    { "rr-core:audio/limiter", "Limiter / Clipper", "Audio", 1 },
+    { "rr-core:audio/noise-source", "Comfort Noise Source", "Audio", 1 }
 #endif
 };
 static const rrpb_module_descriptor rrpb_dsp_descriptor = {
