@@ -46,13 +46,14 @@ static bool tick(const char *id, rrpb_timer_state_v1 *s,
     if (!known(id) || !valid(s) || !fired) return false;
     *fired=false;
     if (s->status!=RRPB_TIMER_ARMED || now<s->next_ms) return true;
+    if (s->fires==UINT64_MAX) return false;
     if (!strcmp(id,"timer:repeat")) {
         if (s->interval_ms<=0) return false;
         /* Division avoids O(n) catch-up loops after long suspends.
          * Unsigned difference avoids signed subtraction overflow. */
         uint64_t elapsed=(uint64_t)now-(uint64_t)s->next_ms;
         uint64_t quotient=elapsed/(uint64_t)s->interval_ms;
-        if (quotient==UINT64_MAX || s->fires==UINT64_MAX) return false;
+        if (quotient==UINT64_MAX) return false;
         uint64_t periods=quotient+1u;
         uint64_t remaining=(uint64_t)INT64_MAX-(uint64_t)s->next_ms;
         if (periods>remaining/(uint64_t)s->interval_ms) return false;
@@ -61,7 +62,6 @@ static bool tick(const char *id, rrpb_timer_state_v1 *s,
     } else {
         s->status=RRPB_TIMER_FIRED;
     }
-    if (s->fires==UINT64_MAX) return false;
     s->fires++;
     *fired=true;
     return true;
