@@ -92,6 +92,28 @@ int main(int argc,char **argv) {
          oldstate.length--;
          assert(!api->load_state(fresh,&oldstate));
       }
+      if (!strcmp(klass->type_id,"rr-core:dsp/beep-buster")) {
+         double value=0.;
+         assert(api->set_number(old,"sensitivity",7.));
+         assert(api->set_number(old,"reduction_db",60.));
+         assert(api->set_number(old,"cw_enabled",1.));
+         assert(api->set_number(old,"carrier_enabled",0.));
+         assert(api->set_number(old,"cw_tail_ms",800.));
+         assert(api->set_number(old,"carrier_tail_ms",3000.));
+         assert(api->set_number(old,"cw_detect_ms",150.));
+         assert(api->set_number(old,"carrier_detect_ms",400.));
+         assert(api->set_number(old,"max_cw",3.));
+         assert(api->set_number(old,"max_carriers",1.));
+         assert(api->get_number(old,"max_cw",&value) && value==3.);
+         assert(api->get_number(old,"cw_tail_ms",&value) && value==800.);
+         assert(api->get_number(old,"notch_count",&value) && value==0.);
+         assert(api->get_number(old,"track.0.hz",&value) && value==0.);
+         assert(api->get_number(old,"track.5.hold_frames",&value) && value==0.);
+         assert(!api->get_number(old,"track.6.hz",&value));
+         assert(!api->set_number(old,"max_cw",5.));
+         assert(!api->set_number(old,"carrier_tail_ms",NAN));
+         assert(api->set_number(old,"bypass",1.));
+      }
       float in[320]={0},out[320]={0};
       for(size_t k=0;k<320;k++) in[k]=.1f*sinf((float)k*.05f);
       assert(api->process(old,in,out,320,.5f));
