@@ -195,14 +195,19 @@ unsigned rrpb_registry_scan(rrpb_registry *r, const char *directory,
     return count;
 }
 
-rrpb_lease *rrpb_registry_acquire(rrpb_registry *r, const char *type_id) {
+/* A migration must be able to pin both the old and candidate generations.
+ * generation == 0 preserves the normal newest-generation lookup. */
+static rrpb_lease *acquire_matching(rrpb_registry *r, const char *type_id,
+                                    uint64_t generation_id) {
     generation *best = NULL;
     const rrpb_block_descriptor *block = NULL;
     rrpb_lease *lease = NULL;
-    if (!r || !type_id) return NULL;
+    if (!r || !type_id || !*type_id) return NULL;
     g_mutex_lock(&r->lock);
     for (guint i = 0; i < r->generations->len; i++) {
         generation *g = g_ptr_array_index(r->generations, i);
+        if (generation_id && g->spec->generation != generation_id)
+            continue;
         for (size_t j = 0; j < g->spec->block_count; j++)
             if (!strcmp(type_id, g->spec->blocks[j].type_id) &&
                 (!best || g->spec->generation > best->spec->generation)) {
@@ -219,6 +224,15 @@ rrpb_lease *rrpb_registry_acquire(rrpb_registry *r, const char *type_id) {
     }
     g_mutex_unlock(&r->lock);
     return lease;
+}
+rrpb_lease *rrpb_registry_acquire(rrpb_registry *r, const char *type_id) {
+    return acquire_matching(r, type_id, 0);
+}
+rrpb_lease *rrpb_registry_acquire_generation(rrpb_registry *r,
+                                            const char *type_id,
+                                            uint64_t generation_id) {
+    if (!generation_id) return NULL;
+    return acquire_matching(r, type_id, generation_id);
 }
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
     return l ? l->block : NULL;
