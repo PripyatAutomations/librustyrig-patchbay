@@ -65,7 +65,8 @@ static const rr_block_plugin_class_v1_t classes[]={
 };
 
 static void *utility_create(const char *type, const rr_block_plugin_instance_v1_t *cfg) {
-   if(!type || !cfg || cfg->channels!=1 ||
+   if(!type || !cfg || !cfg->instance_id || !*cfg->instance_id ||
+      cfg->channels!=1 ||
       (cfg->rate!=16000 && cfg->rate!=44100 && cfg->rate!=48000))
       return NULL;
    char kind=0;
