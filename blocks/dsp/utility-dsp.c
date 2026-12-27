@@ -32,6 +32,19 @@ typedef struct {
    rr_audio_autonotch_t notch;
 } rr_utility_plugin_t;
 
+/* Prior installed generations serialized the native DSP structs directly
+ * as format 1. Retain that exact old layout for non-destructive hot reload;
+ * adding adaptive/comfort policy fields must not strand live sessions. */
+typedef struct {
+   char kind;
+   uint32_t rate;
+   float threshold, level_db, reduction_db, sensitivity, score;
+   bool bypass;
+   rr_audio_inline_gate_t gate;
+   rr_speech_detector_t vad;
+   rr_audio_autonotch_t notch;
+} rr_utility_plugin_state_v1_t;
+
 #if RRPB_UTILITY_FAMILY != 2
 static const rr_block_plugin_port_v1_t gate_ports[]={
    {"input.pcm",RR_BLOCK_PLUGIN_PCM_F32,false,1},
@@ -190,18 +203,40 @@ static bool utility_save(const void *instance,rr_block_plugin_state_v1_t *state)
       state->capacity<sizeof(rr_utility_plugin_t) ||
       sizeof(rr_utility_plugin_t)>RR_BLOCK_PLUGIN_MAX_STATE_BYTES)return false;
    memcpy(state->bytes,instance,sizeof(rr_utility_plugin_t));
-   state->format_version=1;
+   state->format_version=2;
    state->length=sizeof(rr_utility_plugin_t);
    return true;
 }
 static bool utility_restore(void *instance,const rr_block_plugin_state_v1_t *state) {
    rr_utility_plugin_t *u=instance;
-   if(!u || !state || !state->bytes || state->format_version!=1 ||
-      state->length!=sizeof(*u))return false;
-   const rr_utility_plugin_t *saved=(const void *)state->bytes;
-   if(saved->kind!=u->kind || saved->rate!=u->rate)return false;
-   memcpy(u,saved,sizeof(*u));
-   return true;
+   if(!u || !state || !state->bytes)return false;
+   if(state->format_version==2 && state->length==sizeof(*u)) {
+      const rr_utility_plugin_t *saved=(const void *)state->bytes;
+      if(saved->kind!=u->kind || saved->rate!=u->rate)return false;
+      memcpy(u,saved,sizeof(*u));
+      return true;
+   }
+   if(state->format_version==1 &&
+      state->length==sizeof(rr_utility_plugin_state_v1_t)) {
+      const rr_utility_plugin_state_v1_t *old=(const void *)state->bytes;
+      if(old->kind!=u->kind || old->rate!=u->rate)return false;
+      u->threshold=old->threshold;
+      u->level_db=old->level_db;
+      u->reduction_db=old->reduction_db;
+      u->sensitivity=old->sensitivity;
+      u->score=old->score;
+      u->bypass=old->bypass;
+      u->gate=old->gate;
+      u->vad=old->vad;
+      u->notch=old->notch;
+      u->adaptive=u->gate.comfort_adaptive;
+      u->comfort=u->gate.comfort_enabled;
+      u->offset_db=u->gate.comfort_below_db>=3.f &&
+         u->gate.comfort_below_db<=36.f ?
+         u->gate.comfort_below_db:15.f;
+      return true;
+   }
+   return false;
 }
 static const rr_block_plugin_api_v1_t api={
    .abi_version=RR_BLOCK_PLUGIN_ABI_VERSION,
