@@ -1,0 +1,27 @@
+# Generated Makefile and Debian build products
+/build/
+/debian/.debhelper/
+/debian/tmp/
+/debian/files
+/debian/*.debhelper
+/debian/*.debhelper.log
+/debian/*.substvars
+/debian/librustyrig-patchbay-core/
+/debian/librustyrig-patchbay-dev/
+/debian/librustyrig-patchbay-logic/
+/debian/librustyrig-patchbay-routing/
+/debian/librustyrig-patchbay-timers/
+/debian/librustyrig-patchbay-audio/
+/debian/librustyrig-patchbay-dsp/
+*.o
+*.d
+*.so
+*.so.*
+*.a
+*.ddeb
+*.deb
+*.build
+*.buildinfo
+*.changes
+*.tar.*
+*.dsc
