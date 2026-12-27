@@ -9,10 +9,11 @@ Squelch/CNG and Beep Buster/Speech Detector modules now compile entirely
 from patchbay-owned C DSP sources and headers, without requiring librustyrig.
 They expose the existing processor ABI and can process audio independently.
 On SDK-enabled client builds, logic gates, Speech Detector, Beep Buster,
-Squelch, CNG, Noise Gate, Limiter/Clipper, and native low/band/high-pass
-filters execute through leased module generations rather than legacy DSP/
-control callbacks. Beep Buster exposes six notch-track telemetry rows.
-Audio/DSP state now uses version 3 with backwards-compatible v1/v2 reload;
+Tone Detector, Squelch, CNG, Noise Gate, Limiter/Clipper, native
+low/band/high-pass filters and 1->8/8->1 PCM switch selection execute through
+leased module generations rather than legacy DSP/control callbacks.
+Beep Buster operates natively at 16/44.1/48 kHz with six notch-track
+telemetry rows. Its native state uses v4 and migrates v1/v2/v3 snapshots;
 the client can activate modules added after graph creation. Missing
 providers fail closed (audio blocks silence their output; detectors mark
 the control state invalid), and logic/DSP reloads defer while TX is active.
@@ -58,10 +59,10 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
 ## Current Debian outputs and further split
 
 Current binary packages are
-`librustyrig-patchbay-{core,dev,logic,routing,timers,audio,dsp,filters,detectors}`.
+`librustyrig-patchbay-{core,dev,logic,routing,timers,audio,dsp,filters,detectors,switches}`.
 Use Debian profiles `pkg.rrpb.<component>-only` for targeted binary builds.
 Audio and DSP packages own their processing code and do not depend on
-librustyrig libraries; all eight binary packages come from this repo.
+librustyrig libraries; all ten binary packages come from this repo.
 Controls, meters, generators and transports remain to be extracted.
 The client activates low/band/high-pass filters through the installed filters
 module; older built-in code remains for SDKless builds until platform
@@ -79,11 +80,11 @@ The old C structs may also remain for profile migration or diagnostics;
 their presence does not mean the native processor path is used.
 
 Not yet extracted into executable modules:
-- Client controls, indicators/meters, generators, native
-  selector/output-switch DSP, script-backed timers, recorder and transport
-  adapters. Tone Detector PCM and spectral state have moved into the
-  standalone `rrpb.detectors` module for SDK-enabled client builds;
-  the host still resolves CV bindings and publishes COS.
+- Client controls, indicators/meters, generators, script-backed timers,
+  recorder and transport adapters. Tone Detector PCM/spectral state is in
+  `rrpb.detectors`; 1->8 and 8->1 PCM selection is in `rrpb.switches`.
+  Their host still owns CV, source clock conversion, graph wires and
+  COS/active-socket publication.
 - Server-owned tone detector and CW edge tracking, server graph execution
   bindings, physical/virtual radio backends and transport endpoints.
 - Cross-platform Windows/macOS module packaging and full loader parity.
@@ -101,8 +102,9 @@ export `rrpb_module_query` plus the established
 `rr_block_plugin_entry_v1` runtime interface. The DSP symbols inside each
 module are hidden to avoid collisions with the legacy librustyrig runtime.
 Host-owned graph wiring and identity remain distinct from the module-owned
-runtime state. The client has an initial VAD integration; other processors
-continue to use their legacy runtime until behavior parity is proven.
+runtime state. The client leases these native PCM runtime families when built with the
+patchbay SDK. Missing providers are reported and fail closed; SDKless
+platforms still retain historical host executors until packaging parity.
 The logic control provider implements 2–32-input Boolean reductions
 (including XOR/XNOR parity) to match existing saved control graphs. The
 client's published control graph now calls the generation-leased logic module
