@@ -10,6 +10,7 @@ typedef struct {
     const rr_block_plugin_api_v1_t *runtime;
     const rrpb_control_api_v1 *control;
     const rrpb_pcm_multiport_api_v1_t *multiport;
+    const rrpb_timer_api_v1 *timer;
     char *path;
     unsigned leases;
 } generation;
@@ -52,6 +53,8 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     rr_block_plugin_entry_v1_fn entry = NULL;
     rrpb_control_entry_v1_fn control_entry = NULL;
     rrpb_pcm_multiport_entry_v1_fn multiport_entry = NULL;
+    rrpb_timer_entry_v1_fn timer_entry = NULL;
+    const rrpb_timer_api_v1 *timer = NULL;
     const rrpb_control_api_v1 *control = NULL;
     const rrpb_pcm_multiport_api_v1_t *multiport = NULL;
     const rr_block_plugin_api_v1_t *runtime = NULL;
@@ -205,6 +208,20 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
             }
         }
     }
+    if (g_module_symbol(lib,"rrpb_timer_entry_v1",(gpointer *)&timer_entry)) {
+        timer=timer_entry ? timer_entry(RRPB_TIMER_ABI_VERSION) : NULL;
+        if (!timer || timer->size!=sizeof(*timer) ||
+            timer->abi_version!=RRPB_TIMER_ABI_VERSION ||
+            !timer->provider_id || strcmp(timer->provider_id,d->module_id) ||
+            !timer->reset || !timer->arm || !timer->tick) {
+            set_error(error,"Invalid timer runtime ABI"); goto fail;
+        }
+        for (size_t i=0;i<d->block_count;i++) {
+            if (strncmp(d->blocks[i].type_id,"timer:",6)) {
+                set_error(error,"Timer runtime class ID mismatch"); goto fail;
+            }
+        }
+    }
     g_mutex_lock(&r->lock);
     for (guint i = 0; i < r->generations->len; i++) {
         generation *old = g_ptr_array_index(r->generations, i);
@@ -233,6 +250,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->runtime = runtime;
     gen->control = control;
     gen->multiport = multiport;
+    gen->timer = timer;
     gen->path = g_strdup(path);
     g_ptr_array_add(r->generations, gen);
     g_mutex_unlock(&r->lock);
@@ -372,6 +390,9 @@ const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
 }
 const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *l) {
     return l ? l->gen->multiport : NULL;
+}
+const rrpb_timer_api_v1 *rrpb_lease_timer(const rrpb_lease *l) {
+    return l ? l->gen->timer : NULL;
 }
 const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *l) {
     return l ? l->gen->control : NULL;
