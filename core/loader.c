@@ -8,6 +8,7 @@ typedef struct {
     GModule *lib;
     const rrpb_module_descriptor *spec;
     const rr_block_plugin_api_v1_t *runtime;
+    const rrpb_control_api_v1 *control;
     char *path;
     unsigned leases;
 } generation;
@@ -46,6 +47,8 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     GModule *lib;
     rrpb_module_query_fn query = NULL;
     rr_block_plugin_entry_v1_fn entry = NULL;
+    rrpb_control_entry_v1_fn control_entry = NULL;
+    const rrpb_control_api_v1 *control = NULL;
     const rr_block_plugin_api_v1_t *runtime = NULL;
     const rrpb_module_descriptor *d;
     generation *gen;
@@ -107,6 +110,41 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
             }
         }
     }
+    if (g_module_symbol(lib,"rrpb_control_entry_v1",(gpointer *)&control_entry)) {
+        control = control_entry ? control_entry(RRPB_CONTROL_ABI_VERSION) : NULL;
+        if (!control || control->size != sizeof(*control) ||
+            control->abi_version != RRPB_CONTROL_ABI_VERSION ||
+            !control->provider_id || strcmp(control->provider_id,d->module_id) ||
+            !control->classes || control->class_count != d->block_count ||
+            !control->evaluate) {
+            set_error(error,"Invalid headless control ABI"); goto fail;
+        }
+        for (size_t i=0; i<d->block_count; i++) {
+            bool matched=false;
+            for (uint32_t j=0; j<control->class_count; j++) {
+                const rrpb_control_class_v1 *c=&control->classes[j];
+                if (!c->type_id || strcmp(c->type_id,d->blocks[i].type_id))
+                    continue;
+                if (matched || !c->output_port || !*c->output_port ||
+                    (c->input_count && !c->input_ports) || c->input_count>64) {
+                    set_error(error,"Invalid control class or port schema"); goto fail;
+                }
+                for (uint32_t k=0; k<c->input_count; k++) {
+                    if (!c->input_ports[k] || !*c->input_ports[k]) {
+                        set_error(error,"Empty control input pin ID"); goto fail;
+                    }
+                    for (uint32_t n=k+1; n<c->input_count; n++)
+                        if (!strcmp(c->input_ports[k],c->input_ports[n])) {
+                            set_error(error,"Duplicate control input pin ID"); goto fail;
+                        }
+                }
+                matched=true;
+            }
+            if(!matched) {
+                set_error(error,"Control class IDs differ from catalog"); goto fail;
+            }
+        }
+    }
     g_mutex_lock(&r->lock);
     for (guint i = 0; i < r->generations->len; i++) {
         generation *old = g_ptr_array_index(r->generations, i);
@@ -133,6 +171,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->lib = lib;
     gen->spec = d;
     gen->runtime = runtime;
+    gen->control = control;
     gen->path = g_strdup(path);
     g_ptr_array_add(r->generations, gen);
     g_mutex_unlock(&r->lock);
@@ -228,6 +267,9 @@ const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *l) {
 }
 const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
     return l ? l->gen->runtime : NULL;
+}
+const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *l) {
+    return l ? l->gen->control : NULL;
 }
 void rrpb_lease_release(rrpb_lease *l) {
     if (!l) return;
