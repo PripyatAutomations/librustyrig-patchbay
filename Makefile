@@ -39,6 +39,8 @@ $(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h | $(BUILD
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' $< -o $@
 $(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
+$(BUILD)/watch-test: tests/watch.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/instance-test: tests/instance.c include/rrpb/instance.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/test-generations/rrpb-audio-2026122701.so: blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c include/rrpb/block.runtime.h | $(BUILD)
@@ -57,8 +59,9 @@ $(BUILD)/test-generations/rrpb-logic-2026122702.so: blocks/logic/module.c includ
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=2026122702ULL '-DRRPB_SOURCE_REVISION="generation-test-2"' $< -o $@
 $(BUILD)/scan: tests/scan.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
-test: all $(BUILD)/smoke $(BUILD)/scan $(BUILD)/test-utility-plugin $(BUILD)/generation-test $(BUILD)/test-generations/rrpb-logic-2026122701.so $(BUILD)/test-generations/rrpb-logic-2026122702.so $(BUILD)/instance-test $(BUILD)/test-generations/rrpb-audio-2026122701.so $(BUILD)/test-generations/rrpb-audio-2026122702.so
+test: all $(BUILD)/smoke $(BUILD)/scan $(BUILD)/test-utility-plugin $(BUILD)/generation-test $(BUILD)/test-generations/rrpb-logic-2026122701.so $(BUILD)/test-generations/rrpb-logic-2026122702.so $(BUILD)/instance-test $(BUILD)/test-generations/rrpb-audio-2026122701.so $(BUILD)/test-generations/rrpb-audio-2026122702.so $(BUILD)/watch-test
 	./$(BUILD)/generation-test ./$(BUILD)/test-generations/rrpb-logic-2026122701.so ./$(BUILD)/test-generations/rrpb-logic-2026122702.so
+	./$(BUILD)/watch-test ./$(BUILD)/rrpb-logic-$(GENERATION).so
 	./$(BUILD)/instance-test ./$(BUILD)/test-generations/rrpb-audio-2026122701.so ./$(BUILD)/test-generations/rrpb-audio-2026122702.so
 	./$(BUILD)/scan $(BUILD)
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
