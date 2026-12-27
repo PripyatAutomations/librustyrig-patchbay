@@ -3,6 +3,7 @@
 #include <math.h>
 #include <glib.h>
 #include <stdio.h>
+#include <string.h>
 
 static double run(const rrpb_control_api_v1 *api, const char *type,
                   const double *inputs, uint32_t count) {
@@ -17,7 +18,8 @@ int main(int argc, char **argv) {
     char *error = NULL;
     g_assert_true(rrpb_registry_load(registry, argv[1], &error));
     g_assert_true(rrpb_registry_load(registry, argv[2], &error));
-    rrpb_catalog_entry snapshot[10]={{0}};
+    rrpb_catalog_entry snapshot[10];
+    memset(snapshot,0,sizeof(snapshot));
     g_assert_cmpuint(rrpb_registry_catalog(registry,NULL,0),==,10);
     g_assert_cmpuint(rrpb_registry_catalog(registry,snapshot,10),==,10);
     unsigned capabilities=0;
