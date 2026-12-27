@@ -12,7 +12,7 @@ GENERATION ?= $(shell date -u +%Y%m%d)01
 REVISION ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 NEXT_GENERATION := $(shell expr $(GENERATION) + 1)
 MODULE_DIR = $(LIBDIR)/rustyrig/patchbay
-MODULES ?= logic routing timers meters audio dsp filters detectors switches
+MODULES ?= logic routing timers meters generators audio dsp filters detectors switches
 BUILD_CORE ?= 1
 INSTALL_DEV ?= 1
 CORE_TARGETS = $(if $(filter 1,$(BUILD_CORE)),$(BUILD)/librrpb-core.so.1)
@@ -24,7 +24,7 @@ $(BUILD)/librrpb-core.so: core/loader.c core/handoff.c core/multiport.handoff.c 
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/meter.handoff.c core/watch.c -o $@ $(PKG_LIBS)
 $(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
 	ln -sfn librrpb-core.so $(BUILD)/librrpb-core.so.1
-$(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h include/rrpb/control.h include/rrpb/timer.h include/rrpb/meters.h | $(BUILD)
+$(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h include/rrpb/control.h include/rrpb/timer.h include/rrpb/meters.h include/rrpb/generator.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' $< -o $@ -lm
 $(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
@@ -62,10 +62,11 @@ $(BUILD)/live-reload: tests/live_reload.c include/rrpb/watch.h include/rrpb/hand
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/watch-test: tests/watch.c include/rrpb/watch.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
-test: all $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/timer-handoff $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so $(BUILD)/meter-test $(BUILD)/meter-handoff $(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
+test: all $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/timer-handoff $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so $(BUILD)/meter-test $(BUILD)/meter-handoff $(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so $(BUILD)/generator-test $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
 	./$(BUILD)/timer-test ./$(BUILD)/rrpb-timers-$(GENERATION).so
 	./$(BUILD)/timer-handoff ./$(BUILD)/rrpb-timers-$(GENERATION).so ./$(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so
 	./$(BUILD)/meter-test ./$(BUILD)/rrpb-meters-$(GENERATION).so
+	./$(BUILD)/generator-test ./$(BUILD)/rrpb-generators-$(GENERATION).so
 	./$(BUILD)/meter-handoff ./$(BUILD)/rrpb-meters-$(GENERATION).so ./$(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so
 	./$(BUILD)/control-cli $(abspath $(BUILD)) 10 9
 	./$(BUILD)/control-test ./$(BUILD)/rrpb-logic-$(GENERATION).so ./$(BUILD)/rrpb-routing-$(GENERATION).so
@@ -135,3 +136,8 @@ deb:
 clean:
 	rm -rf $(BUILD)
 .PHONY: all test install deb clean utility-dsp test-utility-dsp
+
+$(BUILD)/rrpb-generators-$(GENERATION).so: blocks/generators/module.c blocks/generators/audio.test-generators.h include/rrpb/generator.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/generators/module.c -o $@ -lm
+$(BUILD)/generator-test: tests/generators.c include/rrpb/generator.h $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-generators-$(GENERATION).so | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
