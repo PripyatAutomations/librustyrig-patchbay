@@ -2,11 +2,13 @@
 #include <librustyrig/block.plugin.h>
 #include <gmodule.h>
 #include <assert.h>
+#include <stdlib.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 int main(int argc,char **argv) {
-   assert(argc==2 && g_module_supported());
+   assert((argc==2 || argc==3) && g_module_supported());
+   unsigned expected=argc==3?(unsigned)atoi(argv[2]):4;
    GModule *m=g_module_open(argv[1],G_MODULE_BIND_LOCAL);
    if(!m) { fprintf(stderr,"%s\n",g_module_error()); return 1; }
    rr_block_plugin_entry_v1_fn entry=NULL;
@@ -14,7 +16,7 @@ int main(int argc,char **argv) {
    assert(entry && entry(99)==NULL);
    const rr_block_plugin_api_v1_t *api=entry(RR_BLOCK_PLUGIN_ABI_VERSION);
    assert(api && api->abi_version==1 && api->struct_size==sizeof(*api));
-   assert(api->class_count==4 && api->create && api->process &&
+   assert(api->class_count==expected && api->create && api->process &&
           api->save_state && api->load_state && api->destroy);
    for(uint32_t i=0;i<api->class_count;i++) {
       const rr_block_plugin_class_v1_t *klass=&api->classes[i];
