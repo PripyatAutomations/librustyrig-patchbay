@@ -31,6 +31,7 @@ typedef struct {
    rr_audio_inline_gate_t gate;
    rr_speech_detector_t vad;
    rr_audio_autonotch_t notch;
+   rr_audio_limiter_t limiter; /* Generation-3 state tail. */
 } rr_utility_plugin_t;
 
 /* Prior installed generations serialized the native DSP structs directly
@@ -45,6 +46,16 @@ typedef struct {
    rr_speech_detector_t vad;
    rr_audio_autonotch_t notch;
 } rr_utility_plugin_state_v1_t;
+typedef struct {
+   char kind;
+   uint32_t rate;
+   float threshold, level_db, reduction_db, sensitivity, score;
+   bool bypass, adaptive, comfort;
+   float offset_db;
+   rr_audio_inline_gate_t gate;
+   rr_speech_detector_t vad;
+   rr_audio_autonotch_t notch;
+} rr_utility_plugin_state_v2_t;
 
 #if RRPB_UTILITY_FAMILY != 2
 static const rr_block_plugin_port_v1_t gate_ports[]={
@@ -76,7 +87,8 @@ static const rr_block_plugin_class_v1_t classes[]={
 #if RRPB_UTILITY_FAMILY != 2
    {"rr-core:audio/squelch","Squelch",gate_ports,3,16000,48000},
    {"rr-core:audio/cng","Comfort Noise Generator",gate_ports,3,16000,48000},
-   {"rr-core:audio/noise-gate","Noise Gate",gate_ports,3,16000,48000}
+   {"rr-core:audio/noise-gate","Noise Gate",gate_ports,3,16000,48000},
+   {"rr-core:audio/limiter","Limiter / Clipper",gate_ports,3,16000,48000}
 #endif
 };
 
@@ -94,6 +106,7 @@ static void *utility_create(const char *type, const rr_block_plugin_instance_v1_
    if(!strcmp(type,"rr-core:audio/squelch"))kind='S';
    else if(!strcmp(type,"rr-core:audio/cng"))kind='C';
    else if(!strcmp(type,"rr-core:audio/noise-gate"))kind='G';
+   else if(!strcmp(type,"rr-core:audio/limiter"))kind='L';
 #endif
    if(!kind)return NULL;
    rr_utility_plugin_t *u=calloc(1,sizeof(*u));
@@ -115,6 +128,8 @@ static void *utility_create(const char *type, const rr_block_plugin_instance_v1_
    rr_audio_inline_gate_init(&u->gate,cfg->rate,1,seed);
    rr_speech_detector_init(&u->vad,cfg->rate);
    rr_audio_autonotch_init(&u->notch);
+   rr_audio_limiter_init(&u->limiter,cfg->rate,1);
+   if(kind=='L')rr_audio_limiter_set(&u->limiter,RR_AUDIO_LIMITER,-6.f,80.f);
    if(kind=='S')rr_audio_squelch_set(&u->gate.gate,.6f,.4f);
    if(kind=='G') {
       u->threshold=-36.f;
@@ -154,6 +169,9 @@ static bool utility_process(void *instance,const float *in,float *out,
    case 'G':
    case 'S':
       rr_audio_inline_gate_process(&u->gate,in,out,count,control);
+      return true;
+   case 'L':
+      rr_audio_limiter_process(&u->limiter,in,out,count);
       return true;
    case 'C':
       rr_comfort_noise_set(&u->gate.noise,u->level_db,80.f);
@@ -199,6 +217,14 @@ static bool utility_set(void *instance,const char *name,double value) {
       u->threshold=(float)value;
    else if(!strcmp(name,"level_db") && u->kind=='C' && value>=-100. && value<=-18.)
       u->level_db=(float)value;
+   else if(!strcmp(name,"limiter_mode") && u->kind=='L' &&
+           value>=0. && value<=2. && floor(value)==value)
+      rr_audio_limiter_set(&u->limiter,(rr_audio_limit_mode_t)(unsigned)value,
+                           u->limiter.ceiling_db,u->limiter.release_ms);
+   else if(!strcmp(name,"ceiling_db") && u->kind=='L' &&
+           value>=-40. && value<=0.)
+      rr_audio_limiter_set(&u->limiter,u->limiter.mode,(float)value,
+                           u->limiter.release_ms);
    else if(!strcmp(name,"gate_threshold_db") && u->kind=='G' &&
            value>=-80. && value<=0.) {
       u->threshold=(float)value;
@@ -259,6 +285,8 @@ static bool utility_get(const void *instance,const char *name,double *out) {
    else if(!strcmp(name,"level_db") && u->kind=='C')*out=u->level_db;
    else if(!strcmp(name,"squelch_threshold") && u->kind=='S')*out=u->threshold;
    else if(!strcmp(name,"gate_threshold_db") && u->kind=='G')*out=u->threshold;
+   else if(!strcmp(name,"limiter_mode") && u->kind=='L')*out=u->limiter.mode;
+   else if(!strcmp(name,"ceiling_db") && u->kind=='L')*out=u->limiter.ceiling_db;
    else if(!strcmp(name,"adaptive") && (u->kind=='G'||u->kind=='S'||u->kind=='C'))*out=u->adaptive;
    else if(!strcmp(name,"offset_db") && (u->kind=='G'||u->kind=='S'||u->kind=='C'))*out=u->offset_db;
    else if(!strcmp(name,"comfort") && (u->kind=='G'||u->kind=='S'||u->kind=='C'))*out=u->comfort;
@@ -270,18 +298,27 @@ static bool utility_save(const void *instance,rr_block_plugin_state_v1_t *state)
       state->capacity<sizeof(rr_utility_plugin_t) ||
       sizeof(rr_utility_plugin_t)>RR_BLOCK_PLUGIN_MAX_STATE_BYTES)return false;
    memcpy(state->bytes,instance,sizeof(rr_utility_plugin_t));
-   state->format_version=2;
+   state->format_version=3;
    state->length=sizeof(rr_utility_plugin_t);
    return true;
 }
 static bool utility_restore(void *instance,const rr_block_plugin_state_v1_t *state) {
    rr_utility_plugin_t *u=instance;
    if(!u || !state || !state->bytes)return false;
-   if(state->format_version==2 && state->length==sizeof(*u)) {
+   if(state->format_version==3 && state->length==sizeof(*u)) {
       const rr_utility_plugin_t *saved=(const void *)state->bytes;
       if(saved->kind!=u->kind || saved->rate!=u->rate)return false;
       memcpy(u,saved,sizeof(*u));
       return true;
+   }
+   if(state->format_version==2 &&
+      state->length==sizeof(rr_utility_plugin_state_v2_t)) {
+      const rr_utility_plugin_state_v2_t *old=(const void *)state->bytes;
+      if(old->kind!=u->kind || old->rate!=u->rate)return false;
+      memcpy(u,old,sizeof(*old));
+      /* Fresh limiter keeps its created defaults; old generations cannot
+       * serialize a Limiter instance, as that class did not yet exist. */
+      return u->kind!='L';
    }
    if(state->format_version==1 &&
       state->length==sizeof(rr_utility_plugin_state_v1_t)) {
@@ -345,7 +382,8 @@ static const rrpb_block_descriptor rrpb_dsp_classes[] = {
 #if RRPB_UTILITY_FAMILY != 2
     { "rr-core:audio/squelch", "Squelch", "Audio", 1 },
     { "rr-core:audio/cng", "Comfort Noise Generator", "Audio", 1 },
-    { "rr-core:audio/noise-gate", "Noise Gate", "Audio", 1 }
+    { "rr-core:audio/noise-gate", "Noise Gate", "Audio", 1 },
+    { "rr-core:audio/limiter", "Limiter / Clipper", "Audio", 1 }
 #endif
 };
 static const rrpb_module_descriptor rrpb_dsp_descriptor = {
