@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include <rrpb/timer.h>
+#include <rrpb/loader.h>
 #include <glib.h>
 #include <gmodule.h>
 #include <limits.h>
@@ -47,6 +47,17 @@ int main(int argc,char **argv) {
     g_assert_cmpuint(s.fires,==,0);
     g_assert_false(api->reset("timer:missing",&s));
     g_module_close(m);
+    rrpb_registry *reg=rrpb_registry_new(NULL);
+    g_assert_nonnull(reg);
+    char *error=NULL;
+    g_assert_true(rrpb_registry_load(reg,argv[1],&error));
+    rrpb_lease *lease=rrpb_registry_acquire(reg,"timer:repeat");
+    g_assert_nonnull(lease);
+    g_assert_nonnull(rrpb_lease_timer(lease));
+    g_assert_null(rrpb_lease_control(lease));
+    g_assert_null(rrpb_lease_multiport(lease));
+    rrpb_lease_release(lease);
+    rrpb_registry_free(reg);
     puts("PASS: standalone timer deadlines, repeat coalescing, calendar and overflow");
     return 0;
 }
