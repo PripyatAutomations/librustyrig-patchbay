@@ -132,11 +132,18 @@ bool rrpb_instance_process(rrpb_instance *instance, const float *input,
 bool rrpb_instance_set_number(rrpb_instance *instance,
                               const char *property, double value) {
     if (!instance || !property) return false;
-    if (!enter_instance(instance)) return false;
-    const rr_block_plugin_api_v1_t *api = rrpb_lease_runtime(instance->lease);
-    const bool ok = api && api->set_number &&
-                    api->set_number(instance->processor, property, value);
-    leave_instance(instance);
+    /* Property writes must not race PCM processing or a replacement.
+     * Suspend callbacks briefly on the control thread; PCM never locks. */
+    g_mutex_lock(&instance->replacement_lock);
+    g_atomic_int_set(&instance->swapping, 1);
+    bool ok = false;
+    if (drain_instance(instance, 2000)) {
+        const rr_block_plugin_api_v1_t *api = rrpb_lease_runtime(instance->lease);
+        ok = api && api->set_number &&
+             api->set_number(instance->processor, property, value);
+    }
+    g_atomic_int_set(&instance->swapping, 0);
+    g_mutex_unlock(&instance->replacement_lock);
     return ok;
 }
 bool rrpb_instance_get_number(const rrpb_instance *instance,
