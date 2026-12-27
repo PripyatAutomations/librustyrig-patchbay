@@ -419,6 +419,16 @@ rrpb_lease *rrpb_registry_acquire(rrpb_registry *r, const char *type_id) {
     g_mutex_unlock(&r->lock);
     return lease;
 }
+uint32_t rrpb_lease_capabilities(const rrpb_lease *l) {
+    if(!l)return 0;
+    const generation *g=l->gen;
+    return (g->runtime ? RRPB_CAP_PROCESSOR : 0u) |
+           (g->control ? RRPB_CAP_CONTROL : 0u) |
+           (g->multiport ? RRPB_CAP_MULTIPORT : 0u) |
+           (g->timer ? RRPB_CAP_TIMER : 0u) |
+           (g->meter ? RRPB_CAP_METER : 0u) |
+           (g->generator ? RRPB_CAP_GENERATOR : 0u);
+}
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
     return l ? l->block : NULL;
 }
