@@ -230,7 +230,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
         if (!meter || meter->size!=sizeof(*meter) ||
             meter->abi_version!=RRPB_METER_ABI_VERSION ||
             !meter->provider_id || strcmp(meter->provider_id,d->module_id) ||
-            !meter->cv || !meter->pcm) {
+            !meter->cv || !meter->pcm || !meter->pcm_s16) {
             set_error(error,"Invalid meter runtime ABI"); goto fail;
         }
         for (size_t i=0;i<d->block_count;i++)
