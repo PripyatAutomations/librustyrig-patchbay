@@ -42,8 +42,24 @@ ifeq ($(INSTALL_DEV),1)
 	ln -sfn librrpb-core.so.1 $(DESTDIR)$(LIBDIR)/librrpb-core.so
 	install -m 0644 include/rrpb/*.h $(DESTDIR)$(PREFIX)/include/rrpb/
 endif
+# Real DSP provider migrated from librustyrig/plugins/utility-dsp.c.
+# Build separately after librustyrig-dev is installed; the default core
+# packaging stage must not depend on librustyrig (dependency cycle).
+$(BUILD)/rrpb-utility-dsp-$(GENERATION).so: blocks/dsp/utility-dsp.c include/rrpb/abi.h | $(BUILD)
+	@pkg-config --exists librustyrig || { echo 'Install librustyrig-dev first' >&2; exit 1; }
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared \
+		-DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
+		$(shell pkg-config --cflags librustyrig) $< -o $@ \
+		$(shell pkg-config --libs librustyrig) -lm
+$(BUILD)/test-utility-plugin: tests/utility_plugin.c | $(BUILD)
+	@pkg-config --exists librustyrig || { echo 'Install librustyrig-dev first' >&2; exit 1; }
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(shell pkg-config --cflags librustyrig) \
+		$< -o $@ $(PKG_LIBS) -lm
+utility-dsp: $(BUILD)/rrpb-utility-dsp-$(GENERATION).so
+test-utility-dsp: utility-dsp $(BUILD)/test-utility-plugin
+	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-utility-dsp-$(GENERATION).so
 deb:
 	dpkg-buildpackage -b -us -uc
 clean:
 	rm -rf $(BUILD)
-.PHONY: all test install deb clean
+.PHONY: all test install deb clean utility-dsp test-utility-dsp
