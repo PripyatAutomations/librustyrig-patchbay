@@ -26,6 +26,12 @@ int main(int argc, char **argv) {
     g_assert_cmpfloat(s.volts,==,10.);
     g_assert_cmpuint(s.frames,==,4);
     g_assert_cmpfloat_with_epsilon(s.rms,10.*sqrt(0.375),1e-9);
+    int16_t stereo[]={16384,-32768,0,32767,8192,0};
+    g_assert_true(a->pcm_s16(stereo,3,2,1,true,&s));
+    g_assert_true(s.valid);
+    g_assert_cmpfloat(s.volts,==,10.);
+    g_assert_cmpuint(s.frames,==,3);
+    g_assert_false(a->pcm_s16(stereo,3,2,2,true,&s));
     g_assert_true(a->pcm(NULL,0,false,&s));
     g_assert_false(s.valid);
     float bad[]={NAN};
