@@ -24,6 +24,14 @@ int main(int argc,char **argv) {
       void *old=api->create(klass->type_id,&spec);
       void *fresh=api->create(klass->type_id,&spec);
       assert(old && fresh);
+      if (!strcmp(api->provider_id, "rrpb:filters")) {
+         double hz=0.,q=0.;
+         assert(api->set_number(old,"frequency_hz",2400.));
+         assert(api->set_number(old,"q",1.25));
+         assert(api->get_number(old,"frequency_hz",&hz) && hz==2400.);
+         assert(api->get_number(old,"q",&q) && q==1.25);
+         assert(!api->set_number(old,"q",-1.));
+      }
       float in[320]={0},out[320]={0};
       for(size_t k=0;k<320;k++) in[k]=.1f*sinf((float)k*.05f);
       assert(api->process(old,in,out,320,.5f));
