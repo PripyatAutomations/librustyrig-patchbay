@@ -49,6 +49,7 @@ int main(int argc,char **argv) {
          assert(api->get_number(old,"q",&q) && q==1.25);
       }
       if (!strcmp(klass->type_id,"rr-core:audio/squelch") ||
+          !strcmp(klass->type_id,"rr-core:audio/noise-gate") ||
           !strcmp(klass->type_id,"rr-core:audio/cng")) {
          double result=0.;
          assert(api->set_number(old,"adaptive",1.));
@@ -62,6 +63,11 @@ int main(int argc,char **argv) {
             assert(api->set_number(old,"squelch_threshold",.45));
             assert(api->get_number(old,"squelch_threshold",&result) &&
                    fabs(result-.45)<.00001);
+         } else if (!strcmp(klass->type_id,"rr-core:audio/noise-gate")) {
+            assert(api->set_number(old,"gate_threshold_db",-38.));
+            assert(api->get_number(old,"gate_threshold_db",&result) &&
+                   fabs(result+38.)<.00001);
+            assert(!api->set_number(old,"gate_threshold_db",4.));
          } else {
             assert(api->set_number(old,"level_db",-45.));
             assert(api->get_number(old,"level_db",&result) && result==-45.);
@@ -72,6 +78,7 @@ int main(int argc,char **argv) {
          test_utility_state_v1_t legacy={0};
          legacy.rate=16000;
          legacy.kind=!strcmp(klass->type_id,"rr-core:audio/squelch") ? 'S' :
+                     !strcmp(klass->type_id,"rr-core:audio/noise-gate") ? 'G' :
                      !strcmp(klass->type_id,"rr-core:audio/cng") ? 'C' :
                      !strcmp(klass->type_id,"rr-core:dsp/speech-detector") ? 'V' : 'F';
          legacy.threshold=legacy.kind=='S' ? .6f : .5f;
