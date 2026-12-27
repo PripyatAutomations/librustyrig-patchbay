@@ -45,6 +45,17 @@ unsigned rrpb_registry_scan(rrpb_registry *registry, const char *directory,
 rrpb_lease *rrpb_registry_acquire(rrpb_registry *registry, const char *type_id);
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *lease);
 const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *lease);
+/* Runtime capabilities are independent of GTK and do not change the v1
+ * catalog struct layout. A TUI or headless server can query each lease. */
+enum {
+    RRPB_CAP_PROCESSOR = 1u << 0,
+    RRPB_CAP_CONTROL = 1u << 1,
+    RRPB_CAP_MULTIPORT = 1u << 2,
+    RRPB_CAP_TIMER = 1u << 3,
+    RRPB_CAP_METER = 1u << 4,
+    RRPB_CAP_GENERATOR = 1u << 5
+};
+uint32_t rrpb_lease_capabilities(const rrpb_lease *lease);
 /* NULL for descriptor-only modules. Non-NULL processor callbacks are
  * validated against the stable block IDs during registration and remain
  * callable only while this generation's lease is held. */
