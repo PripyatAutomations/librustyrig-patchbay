@@ -245,7 +245,19 @@ int main(int argc,char **argv) {
             assert(api->set_number(tone,"minimum_dbfs",-50.));
             assert(api->set_number(tone,"minimum_purity",.25));
             float pcm_in[320],pcm_out[320];
-            double detected=0.,valid=0.,found_hz=0.;
+            double detected=0.,valid=0.,found_hz=0.,until=0.;
+            assert(api->get_number(tone,"samples_until_analysis",&until));
+            assert(until>=1. && until<=rate);
+            /* The countdown must advance without exposing DSP struct fields
+             * to server consumers or requiring a builtin detector copy. */
+            unsigned step=(unsigned)fmin(until-1.,32.);
+            if(step) {
+               for(unsigned k=0;k<step;k++)pcm_in[k]=0.f;
+               assert(api->process(tone,pcm_in,pcm_out,step,0.f));
+               double remaining=0.;
+               assert(api->get_number(tone,"samples_until_analysis",&remaining));
+               assert(remaining==until-step);
+            }
             for(unsigned b=0;b<35;b++) {
                for(unsigned k=0;k<320;k++)
                   pcm_in[k]=.3f*sinf((float)(6.283185307179586*1000.*
