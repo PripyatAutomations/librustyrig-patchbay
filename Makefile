@@ -19,6 +19,18 @@ MODULE_TARGETS = $(foreach m,$(MODULES),$(BUILD)/rrpb-$(m)-$(GENERATION).so)
 all: $(CORE_TARGETS) $(MODULE_TARGETS)
 $(BUILD):
 	mkdir -p $(BUILD)
+# Export the canonical module directory through pkg-config so clients,
+# servers and cross-compilers never guess the Debian multiarch path.
+$(BUILD)/rrpb-core.pc: Makefile | $(BUILD)
+	@printf '%s\\n' \\
+		'prefix=$(PREFIX)' \\
+		'libdir=$(LIBDIR)' \\
+		'includedir=$(PREFIX)/include' \\
+		'module_dir=$(MODULE_DIR)' \\
+		'' 'Name: rrpb-core' 'Description: RustyRig patchbay module runtime' \\
+		'Version: 0.1.0' 'Requires.private: gmodule-2.0' \\
+		'Libs: -L\x24{libdir} -lrrpb-core' \\
+		'Cflags: -I\x24{includedir}' > $@
 $(BUILD)/librrpb-core.so: core/loader.c core/instance.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/instance.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/instance.c -o $@ $(PKG_LIBS)
 $(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
@@ -54,7 +66,7 @@ test: all $(BUILD)/smoke $(BUILD)/scan $(BUILD)/test-utility-plugin $(BUILD)/gen
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-dsp-$(GENERATION).so rr-core:dsp/beep-buster rrpb.dsp
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 2
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
-install: all
+install: all $(if $(filter 1,$(INSTALL_DEV)),$(BUILD)/rrpb-core.pc)
 	install -d $(DESTDIR)$(LIBDIR) $(DESTDIR)$(MODULE_DIR)
 ifeq ($(BUILD_CORE),1)
 	install -m 0755 $(BUILD)/librrpb-core.so $(DESTDIR)$(LIBDIR)/librrpb-core.so.1
@@ -63,6 +75,8 @@ ifneq ($(strip $(MODULES)),)
 	install -m 0755 $(MODULE_TARGETS) $(DESTDIR)$(MODULE_DIR)/
 endif
 ifeq ($(INSTALL_DEV),1)
+	install -d $(DESTDIR)$(LIBDIR)/pkgconfig
+	install -m 0644 $(BUILD)/rrpb-core.pc $(DESTDIR)$(LIBDIR)/pkgconfig/
 	install -d $(DESTDIR)$(PREFIX)/include/rrpb
 	ln -sfn librrpb-core.so.1 $(DESTDIR)$(LIBDIR)/librrpb-core.so
 	install -m 0644 include/rrpb/*.h $(DESTDIR)$(PREFIX)/include/rrpb/
