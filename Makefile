@@ -35,7 +35,9 @@ $(BUILD)/handoff: tests/handoff.c include/rrpb/handoff.h $(BUILD)/librrpb-core.s
 $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so: blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c include/rrpb/abi.h
 	mkdir -p $(BUILD)/next
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared -DRRPB_UTILITY_FAMILY=1 -DRRPB_GENERATION=$(NEXT_GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
-test: all $(BUILD)/smoke $(BUILD)/scan $(BUILD)/handoff $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin
+$(BUILD)/watch-test: tests/watch.c include/rrpb/watch.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS)
+test: all $(BUILD)/smoke $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin
 	./$(BUILD)/scan $(BUILD)
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-audio-$(GENERATION).so rr-core:audio/squelch rrpb.audio
@@ -43,6 +45,7 @@ test: all $(BUILD)/smoke $(BUILD)/scan $(BUILD)/handoff $(BUILD)/next/rrpb-audio
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 2
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
 	./$(BUILD)/handoff ./$(BUILD)/rrpb-audio-$(GENERATION).so ./$(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so
+	./$(BUILD)/watch-test ./$(BUILD)/rrpb-audio-$(GENERATION).so
 install: all
 	install -d $(DESTDIR)$(LIBDIR) $(DESTDIR)$(MODULE_DIR)
 ifeq ($(BUILD_CORE),1)
