@@ -21,7 +21,7 @@ jobs:
           dpkg-deb --field ../librustyrig-patchbay-timers_*.deb Package
       - name: Verify one-package Debian profiles
         run: |
-          for part in core dev logic routing timers audio dsp filters; do
+          for part in core dev logic routing timers audio dsp filters detectors; do
             rm -f ../librustyrig-patchbay-*.deb
             DEB_BUILD_OPTIONS=noautodbgsym DEB_BUILD_PROFILES=pkg.rrpb.${part}-only dpkg-buildpackage -b -us -uc
             test "$(find .. -maxdepth 1 -name 'librustyrig-patchbay-*.deb' | wc -l)" -eq 1
