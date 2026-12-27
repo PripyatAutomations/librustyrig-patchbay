@@ -16,7 +16,10 @@
 #include <stdint.h>
 #define RR_BLOCK_PLUGIN_ABI_VERSION 1u
 #define RR_BLOCK_PLUGIN_MAX_STATE_BYTES (256u * 1024u)
-#define RR_BLOCK_PLUGIN_MAX_PROCESS_FRAMES 320u
+/* Maximum mono PCM frames per bounded processing call: 20 ms at 48 kHz.
+ * Previous 320-frame cap silently rejected 44.1/48 kHz graph blocks.
+ * This expands a bound only; the ABI struct layout remains unchanged. */
+#define RR_BLOCK_PLUGIN_MAX_PROCESS_FRAMES 960u
 typedef enum {
    RR_BLOCK_PLUGIN_PCM_F32=1,
    RR_BLOCK_PLUGIN_NUMBER=2,
