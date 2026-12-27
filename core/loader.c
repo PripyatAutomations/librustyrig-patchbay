@@ -12,6 +12,7 @@ typedef struct {
     const rrpb_pcm_multiport_api_v1_t *multiport;
     const rrpb_timer_api_v1 *timer;
     const rrpb_meter_api_v1 *meter;
+    const rrpb_generator_api_v1 *generator;
     char *path;
     unsigned leases;
 } generation;
@@ -56,6 +57,8 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     rrpb_pcm_multiport_entry_v1_fn multiport_entry = NULL;
     rrpb_timer_entry_v1_fn timer_entry = NULL;
     rrpb_meter_entry_v1_fn meter_entry = NULL;
+    rrpb_generator_entry_v1_fn generator_entry = NULL;
+    const rrpb_generator_api_v1 *generator = NULL;
     const rrpb_meter_api_v1 *meter = NULL;
     const rrpb_timer_api_v1 *timer = NULL;
     const rrpb_control_api_v1 *control = NULL;
@@ -238,6 +241,25 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
                 set_error(error,"Meter runtime class ID mismatch"); goto fail;
             }
     }
+    if (g_module_symbol(lib,"rrpb_generator_entry_v1",
+                        (gpointer *)&generator_entry)) {
+        generator=generator_entry ?
+            generator_entry(RRPB_GENERATOR_ABI_VERSION) : NULL;
+        if (!generator || generator->size!=sizeof(*generator) ||
+            generator->abi_version!=RRPB_GENERATOR_ABI_VERSION ||
+            !generator->provider_id ||
+            strcmp(generator->provider_id,d->module_id) ||
+            !generator->create || !generator->configure ||
+            !generator->render || !generator->save_state ||
+            !generator->load_state || !generator->destroy ||
+            !generator->supports) {
+            set_error(error,"Invalid generator ABI"); goto fail;
+        }
+        for (size_t i=0;i<d->block_count;i++)
+            if (!generator->supports(d->blocks[i].type_id)) {
+                set_error(error,"Generator class ID mismatch"); goto fail;
+            }
+    }
     g_mutex_lock(&r->lock);
     for (guint i = 0; i < r->generations->len; i++) {
         generation *old = g_ptr_array_index(r->generations, i);
@@ -268,6 +290,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->multiport = multiport;
     gen->timer = timer;
     gen->meter = meter;
+    gen->generator = generator;
     gen->path = g_strdup(path);
     g_ptr_array_add(r->generations, gen);
     g_mutex_unlock(&r->lock);
@@ -407,6 +430,9 @@ const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
 }
 const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *l) {
     return l ? l->gen->multiport : NULL;
+}
+const rrpb_generator_api_v1 *rrpb_lease_generator(const rrpb_lease *l) {
+    return l ? l->gen->generator : NULL;
 }
 const rrpb_meter_api_v1 *rrpb_lease_meter(const rrpb_lease *l) {
     return l ? l->gen->meter : NULL;
