@@ -60,13 +60,49 @@ static void one(const rrpb_pcm_multiport_api_v1_t *api,unsigned klass,
    uint8_t bytes[RR_BLOCK_PLUGIN_MAX_STATE_BYTES];
    rr_block_plugin_state_v1_t state={.bytes=bytes,.capacity=sizeof(bytes)};
    assert(api->save_state(sw,&state));
-   assert(state.format_version==1 && state.length>0);
+   assert(state.format_version==2 && state.length>0);
    void *again=api->create(c->type_id,&config);
    assert(again && api->load_state(again,&state));
    state.format_version++;
    assert(!api->load_state(again,&state));
    state.format_version--;
    api->destroy(again);
+   api->destroy(sw);
+}
+/* A/B switches accept normalized CV (0..1000) with hysteresis and
+ * a stateful 5ms crossfade. Both outputs remain graph-live on A/B Out. */
+static void ab(const rrpb_pcm_multiport_api_v1_t *api,unsigned klass,
+               unsigned rate) {
+   const rrpb_pcm_multiport_class_v1_t *c=&api->classes[klass];
+   rr_block_plugin_instance_v1_t cfg={"test.ab",rate,1};
+   void *sw=api->create(c->type_id,&cfg);
+   assert(sw);
+   float a[320],b[320],left[320],right[320];
+   for(unsigned k=0;k<320;k++){a[k]=.25f;b[k]=.75f;}
+   const float *inputs[2]={a,b};
+   float *outputs[2]={left,right};
+   unsigned ni=klass==2?2:1,no=klass==2?1:2;
+   uint32_t live=0;
+   assert(api->process(sw,inputs,ni,outputs,no,320,0,&live));
+   assert(live==(klass==2?1u:3u));
+   assert(fabsf(left[319]-.25f)<.001f);
+   if(klass==3)assert(fabsf(right[319])<.001f);
+   assert(api->process(sw,inputs,ni,outputs,no,320,1000,&live));
+   assert(fabsf(left[319]-(klass==2?.75f:0.f))<.001f);
+   if(klass==3)assert(fabsf(right[319]-.25f)<.001f);
+   /* 500 is within the hysteresis band: retain the B selection. */
+   assert(api->process(sw,inputs,ni,outputs,no,320,500,&live));
+   assert(fabsf(left[319]-(klass==2?.75f:0.f))<.001f);
+   assert(!api->process(sw,inputs,ni,outputs,no,320,1001,&live));
+   uint8_t bytes[RR_BLOCK_PLUGIN_MAX_STATE_BYTES]={0};
+   rr_block_plugin_state_v1_t state={.bytes=bytes,.capacity=sizeof(bytes)};
+   assert(api->save_state(sw,&state));
+   assert(state.format_version==2);
+   void *restored=api->create(c->type_id,&cfg);
+   assert(restored && api->load_state(restored,&state));
+   assert(api->process(restored,inputs,ni,outputs,no,320,500,&live));
+   assert(fabsf(left[319]-(klass==2?.75f:0.f))<.001f);
+   api->destroy(restored);
    api->destroy(sw);
 }
 int main(int argc,char **argv) {
@@ -83,12 +119,22 @@ int main(int argc,char **argv) {
       assert(lease);
       assert(rrpb_lease_runtime(lease)==NULL);
       const rrpb_pcm_multiport_api_v1_t *api=rrpb_lease_multiport(lease);
-      assert(api && api->class_count==2);
+      assert(api && api->class_count==4);
       for(unsigned k=0;k<2;k++)one(api,i,k==0 ? 16000u:48000u);
       one(api,i,44100u);
       rrpb_lease_release(lease);
    }
+   for(unsigned i=2;i<4;i++) {
+      rrpb_lease *lease=rrpb_registry_acquire(registry,
+         i==2?"rr-core:audio/a-b-in":"rr-core:audio/a-b-out");
+      assert(lease);
+      const rrpb_pcm_multiport_api_v1_t *api=rrpb_lease_multiport(lease);
+      assert(api && api->class_count==4);
+      for(unsigned r=0;r<3;r++)
+         ab(api,i,(unsigned[]){16000u,44100u,48000u}[r]);
+      rrpb_lease_release(lease);
+   }
    rrpb_registry_free(registry);
-   puts("PASS: loadable PCM switches, 9 selections, inactive masks and state");
+   puts("PASS: 8-way and A/B switches, live masks, hysteresis and handoff state");
    return 0;
 }
