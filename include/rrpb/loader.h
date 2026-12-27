@@ -6,6 +6,18 @@
 #include <rrpb/control.h>
 typedef struct rrpb_registry rrpb_registry;
 typedef struct rrpb_lease rrpb_lease;
+/* Stable, owned-by-caller copy of the latest available block metadata.
+ * No pointer here points into a shared library; safe to show after a reload.
+ * Returns the total number of classes, even when capacity is insufficient.
+ * Each class is returned once, selecting its highest loaded generation.
+ */
+typedef struct {
+    char type_id[128], label[128], category[64], module_id[128];
+    uint64_t generation;
+    bool pcm_runtime, control_runtime;
+} rrpb_catalog_entry;
+size_t rrpb_registry_catalog(rrpb_registry *registry,
+                             rrpb_catalog_entry *out, size_t capacity);
 rrpb_registry *rrpb_registry_new(const rrpb_host_api *host);
 void rrpb_registry_free(rrpb_registry *registry);
 /* Load a new immutable, versioned path. Does not unload a live generation.
