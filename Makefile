@@ -36,7 +36,7 @@ $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so: blocks/dsp/utility-dsp.c blocks/
 	mkdir -p $(BUILD)/next
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared -DRRPB_UTILITY_FAMILY=1 -DRRPB_GENERATION=$(NEXT_GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
 $(BUILD)/watch-test: tests/watch.c include/rrpb/watch.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 test: all $(BUILD)/smoke $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin
 	./$(BUILD)/scan $(BUILD)
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
