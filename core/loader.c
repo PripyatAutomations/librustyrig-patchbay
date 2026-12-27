@@ -103,6 +103,60 @@ fail:
     g_module_close(lib);
     return false;
 }
+
+/* Registration only: the graph owner must explicitly suspend and hand off
+ * active instances before retiring an older generation. */
+unsigned rrpb_registry_scan(rrpb_registry *r, const char *directory,
+                            unsigned *rejected) {
+    unsigned count = 0;
+    if (rejected) *rejected = 0;
+    if (!r || !directory || !g_path_is_absolute(directory) ||
+        g_file_test(directory, G_FILE_TEST_IS_SYMLINK))
+        return 0;
+    GDir *dir = g_dir_open(directory, 0, NULL);
+    if (!dir) return 0;
+    const char *name;
+    while ((name = g_dir_read_name(dir))) {
+        if (!g_str_has_prefix(name, "rrpb-")) continue;
+        size_t length = strlen(name);
+        const char *ext = "." G_MODULE_SUFFIX;
+        size_t extlen = strlen(ext);
+        if (length < 6 + 1 + 10 + extlen ||
+            strcmp(name + length - extlen, ext)) continue;
+        const char *digits = name + length - extlen - 10;
+        if (digits[-1] != '-') continue;
+        bool valid = true;
+        for (size_t i = 0; i < 10; i++) {
+            if (digits[i] < '0' || digits[i] > '9') valid = false;
+        }
+        if (!valid) continue;
+        char *path = g_build_filename(directory, name, NULL);
+        if (g_file_test(path, G_FILE_TEST_IS_SYMLINK) ||
+            !g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
+            g_free(path);
+            continue;
+        }
+        bool already = false;
+        g_mutex_lock(&r->lock);
+        for (guint i = 0; i < r->generations->len; i++) {
+            const generation *g = g_ptr_array_index(r->generations, i);
+            if (!strcmp(g->path, path)) { already = true; break; }
+        }
+        g_mutex_unlock(&r->lock);
+        if (!already) {
+            char *error = NULL;
+            if (rrpb_registry_load(r, path, &error))
+                count++;
+            else if (rejected)
+                ++*rejected;
+            g_free(error);
+        }
+        g_free(path);
+    }
+    g_dir_close(dir);
+    return count;
+}
+
 rrpb_lease *rrpb_registry_acquire(rrpb_registry *r, const char *type_id) {
     generation *best = NULL;
     const rrpb_block_descriptor *block = NULL;
