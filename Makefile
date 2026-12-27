@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 CC ?= cc
-PKG_CFLAGS := $(shell pkg-config --cflags gmodule-2.0)
-PKG_LIBS := $(shell pkg-config --libs gmodule-2.0)
+PKG_CFLAGS := $(shell pkg-config --cflags gmodule-2.0 gio-2.0)
+PKG_LIBS := $(shell pkg-config --libs gmodule-2.0 gio-2.0)
 CFLAGS ?= -O2 -g -Wall -Wextra -Werror
 CPPFLAGS += -Iinclude
 BUILD ?= build
@@ -20,8 +20,8 @@ MODULE_TARGETS = $(foreach m,$(MODULES),$(BUILD)/rrpb-$(m)-$(GENERATION).so)
 all: $(CORE_TARGETS) $(MODULE_TARGETS)
 $(BUILD):
 	mkdir -p $(BUILD)
-$(BUILD)/librrpb-core.so: core/loader.c core/handoff.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/handoff.h include/rrpb/block.runtime.h | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/handoff.c -o $@ $(PKG_LIBS)
+$(BUILD)/librrpb-core.so: core/loader.c core/handoff.c core/watch.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/handoff.h include/rrpb/watch.h include/rrpb/block.runtime.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/handoff.c core/watch.c -o $@ $(PKG_LIBS)
 $(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
 	ln -sfn librrpb-core.so $(BUILD)/librrpb-core.so.1
 $(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h | $(BUILD)
