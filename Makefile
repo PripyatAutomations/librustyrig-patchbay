@@ -11,7 +11,7 @@ DESTDIR ?=
 GENERATION ?= $(shell date -u +%Y%m%d)01
 REVISION ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 MODULE_DIR = $(LIBDIR)/rustyrig/patchbay
-MODULES ?= logic routing timers
+MODULES ?= logic routing timers audio dsp
 BUILD_CORE ?= 1
 INSTALL_DEV ?= 1
 CORE_TARGETS = $(if $(filter 1,$(BUILD_CORE)),$(BUILD)/librrpb-core.so.1)
@@ -27,8 +27,10 @@ $(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h | $(BUILD
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' $< -o $@
 $(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
-test: all $(BUILD)/smoke
+test: all $(BUILD)/smoke $(BUILD)/test-utility-plugin
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
+	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 2
+	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
 install: all
 	install -d $(DESTDIR)$(LIBDIR) $(DESTDIR)$(MODULE_DIR)
 ifeq ($(BUILD_CORE),1)
@@ -42,25 +44,18 @@ ifeq ($(INSTALL_DEV),1)
 	ln -sfn librrpb-core.so.1 $(DESTDIR)$(LIBDIR)/librrpb-core.so
 	install -m 0644 include/rrpb/*.h $(DESTDIR)$(PREFIX)/include/rrpb/
 endif
-# Executable processors, split by family, share one source until their
-# implementations are refactored. Build after librustyrig-dev is installed.
-# The core + catalog families remain buildable without librustyrig-dev.
-$(BUILD)/rrpb-audio-$(GENERATION).so: blocks/dsp/utility-dsp.c include/rrpb/abi.h | $(BUILD)
-	@pkg-config --exists librustyrig || { echo 'Install librustyrig-dev first' >&2; exit 1; }
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared \
+# Shared DSP implementation is compiled into each family with hidden symbols.
+# No librustyrig, GTK, server, fwdsp, or external plugin SDK required.
+$(BUILD)/rrpb-audio-$(GENERATION).so: blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c include/rrpb/audio.processors.h include/rrpb/block.runtime.h include/rrpb/abi.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared \
 		-DRRPB_UTILITY_FAMILY=1 -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
-		$(shell pkg-config --cflags librustyrig) $< -o $@ \
-		$(shell pkg-config --libs librustyrig) -lm
-$(BUILD)/rrpb-dsp-$(GENERATION).so: blocks/dsp/utility-dsp.c include/rrpb/abi.h | $(BUILD)
-	@pkg-config --exists librustyrig || { echo 'Install librustyrig-dev first' >&2; exit 1; }
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared \
+		blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
+$(BUILD)/rrpb-dsp-$(GENERATION).so: blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c include/rrpb/audio.processors.h include/rrpb/block.runtime.h include/rrpb/abi.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared \
 		-DRRPB_UTILITY_FAMILY=2 -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
-		$(shell pkg-config --cflags librustyrig) $< -o $@ \
-		$(shell pkg-config --libs librustyrig) -lm
-$(BUILD)/test-utility-plugin: tests/utility_plugin.c | $(BUILD)
-	@pkg-config --exists librustyrig || { echo 'Install librustyrig-dev first' >&2; exit 1; }
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(shell pkg-config --cflags librustyrig) \
-		$< -o $@ $(PKG_LIBS) -lm
+		blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
+$(BUILD)/test-utility-plugin: tests/utility_plugin.c include/rrpb/block.runtime.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS) -lm
 utility-dsp: $(BUILD)/rrpb-audio-$(GENERATION).so $(BUILD)/rrpb-dsp-$(GENERATION).so
 test-utility-dsp: utility-dsp $(BUILD)/test-utility-plugin
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 2
