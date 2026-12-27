@@ -10,6 +10,10 @@ struct rrpb_instance {
     char *instance_id;
     uint32_t rate;
     uint32_t channels;
+    /* Hot-swap gate: PCM callers never acquire a mutex or wait. */
+    volatile gint swapping;
+    volatile gint in_flight;
+    GMutex replacement_lock;
 };
 static void error_set(char **error, const char *message) {
     if (error) *error = g_strdup(message);
@@ -42,6 +46,29 @@ static bool compatible(const rr_block_plugin_class_v1_t *old,
         if (!found) return false;
     }
     return true;
+}
+/* An entering callback increments before checking the closed gate.
+ * Once swapping is published, callbacks can only exit without touching the
+ * processor; a control-thread drain of in_flight == 0 is therefore safe. */
+static bool enter_instance(rrpb_instance *instance) {
+    g_atomic_int_inc(&instance->in_flight);
+    if (g_atomic_int_get(&instance->swapping)) {
+        g_atomic_int_add(&instance->in_flight, -1);
+        return false;
+    }
+    return true;
+}
+static void leave_instance(rrpb_instance *instance) {
+    g_atomic_int_add(&instance->in_flight, -1);
+}
+static bool drain_instance(rrpb_instance *instance, unsigned timeout_ms) {
+    const gint64 deadline = g_get_monotonic_time() +
+                           (gint64)timeout_ms * 1000;
+    do {
+        if (!g_atomic_int_get(&instance->in_flight)) return true;
+        g_usleep(1000); /* control thread only */
+    } while (g_get_monotonic_time() < deadline);
+    return !g_atomic_int_get(&instance->in_flight);
 }
 static bool accepts(const rr_block_plugin_class_v1_t *klass,
                     uint32_t rate, uint32_t channels) {
@@ -84,6 +111,7 @@ rrpb_instance *rrpb_instance_create(rrpb_registry *registry,
     instance->instance_id = g_strdup(instance_id);
     instance->rate = rate;
     instance->channels = channels;
+    g_mutex_init(&instance->replacement_lock);
     return instance;
 }
 bool rrpb_instance_process(rrpb_instance *instance, const float *input,
@@ -91,23 +119,36 @@ bool rrpb_instance_process(rrpb_instance *instance, const float *input,
     if (!instance || !input || !output || !frames ||
         frames > RR_BLOCK_PLUGIN_MAX_PROCESS_FRAMES)
         return false;
+    if (!enter_instance(instance)) {
+        memset(output, 0, frames * sizeof(*output));
+        return false;
+    }
     const rr_block_plugin_api_v1_t *api = rrpb_lease_runtime(instance->lease);
-    return api && api->process(instance->processor, input, output,
-                               frames, control);
+    const bool ok = api && api->process(instance->processor, input, output,
+                                       frames, control);
+    leave_instance(instance);
+    return ok;
 }
 bool rrpb_instance_set_number(rrpb_instance *instance,
                               const char *property, double value) {
     if (!instance || !property) return false;
+    if (!enter_instance(instance)) return false;
     const rr_block_plugin_api_v1_t *api = rrpb_lease_runtime(instance->lease);
-    return api && api->set_number &&
-           api->set_number(instance->processor, property, value);
+    const bool ok = api && api->set_number &&
+                    api->set_number(instance->processor, property, value);
+    leave_instance(instance);
+    return ok;
 }
 bool rrpb_instance_get_number(const rrpb_instance *instance,
                               const char *property, double *value) {
     if (!instance || !property || !value) return false;
+    rrpb_instance *mutable_instance = (rrpb_instance *)instance;
+    if (!enter_instance(mutable_instance)) return false;
     const rr_block_plugin_api_v1_t *api = rrpb_lease_runtime(instance->lease);
-    return api && api->get_number &&
-           api->get_number(instance->processor, property, value);
+    const bool ok = api && api->get_number &&
+                    api->get_number(instance->processor, property, value);
+    leave_instance(mutable_instance);
+    return ok;
 }
 uint64_t rrpb_instance_generation(const rrpb_instance *instance) {
     return instance ? rrpb_lease_module(instance->lease)->generation : 0;
@@ -183,11 +224,31 @@ bool rrpb_instance_replace_quiesced(rrpb_instance *instance,
     rrpb_lease_release(old_lease);
     return true;
 }
+bool rrpb_instance_replace_live(rrpb_instance *instance,
+                                 rrpb_registry *registry,
+                                 unsigned timeout_ms, char **error) {
+    if (error) *error = NULL;
+    if (!instance || !registry || !timeout_ms) {
+        error_set(error, "Invalid live replacement request");
+        return false;
+    }
+    g_mutex_lock(&instance->replacement_lock);
+    g_atomic_int_set(&instance->swapping, 1);
+    bool ok = false;
+    if (drain_instance(instance, timeout_ms))
+        ok = rrpb_instance_replace_quiesced(instance, registry, error);
+    else
+        error_set(error, "Timed out draining module callbacks");
+    g_atomic_int_set(&instance->swapping, 0);
+    g_mutex_unlock(&instance->replacement_lock);
+    return ok;
+}
 void rrpb_instance_destroy_quiesced(rrpb_instance *instance) {
     if (!instance) return;
     const rr_block_plugin_api_v1_t *api = rrpb_lease_runtime(instance->lease);
     api->destroy(instance->processor);
     rrpb_lease_release(instance->lease);
+    g_mutex_clear(&instance->replacement_lock);
     g_free(instance->type_id);
     g_free(instance->instance_id);
     g_free(instance);
