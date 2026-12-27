@@ -23,11 +23,15 @@ typedef struct {
    uint32_t class_count;
    void *(*create)(const char *type_id,
                    const rr_block_plugin_instance_v1_t *cfg);
-   /* Slots are ordinal (0..N-1). selected=0 means Off; positive values
-    * select a 1-based input or output. Null input means disconnected.
-    * output_active_mask explicitly names live outputs. Host MUST NOT
-    * publish inactive sockets as live PCM, even if their buffers are zero.
-    * No allocations, locks, graph callbacks or dynamic module loads here. */
+   /* For ordinal N-way classes, selected=0 means Off and positive
+    * values select a 1-based input/output. A/B In and A/B Out use an
+    * explicit class-specific convention: selected=0..1000 encodes
+    * normalized CV 0.000..1.000 (0 means A, not Off); the module owns
+    * Schmitt hysteresis (0.4/0.6), 5ms crossfade and saved fade position.
+    * The host always preserves the graph IDs and control wiring.
+    * Null inputs are disconnected. output_active_mask names live output
+    * pins; never publish inactive pins as live PCM. No allocations,
+    * locks, graph callbacks or module loads inside process(). */
    bool (*process)(void *instance,
                    const float *const *inputs,uint32_t input_count,
                    float *const *outputs,uint32_t output_count,
