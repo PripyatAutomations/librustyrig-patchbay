@@ -39,8 +39,14 @@ static bool logic_evaluate(const char *id, const double *v,
     unsigned k;
     for (k=0; k<sizeof(controls)/sizeof(controls[0]); k++)
         if (!strcmp(controls[k].type_id,id)) break;
+    /* The shared host graph allows 2..32 inputs on Boolean gates.
+     * The descriptor records the two stable base pins; additional inputs
+     * use the host's canonical in_c..in_af names and are serialized by
+     * the graph, not allocated or renamed by this module. */
     if (k==sizeof(controls)/sizeof(controls[0]) ||
-        count!=controls[k].input_count || (count && !v))
+        (k==3 ? count!=1 :
+         k>=7 ? count!=0 : count<2 || count>32) ||
+        (count && !v))
         return false;
     for (uint32_t n=0; n<count; n++)
         if (!isfinite(v[n])) return false;
@@ -50,15 +56,23 @@ static bool logic_evaluate(const char *id, const double *v,
         *out=10.-x;
         return true;
     }
-    const bool a=v[0]>=5., b=v[1]>=5.;
+    /* Truth reductions agree with the 2-input behavior for any arity.
+     * XOR/XNOR are parity operations, not "exactly one is high". */
+    bool all=true, any=false, parity=false;
+    for(uint32_t i=0;i<count;i++) {
+        const bool high=v[i]>=5.;
+        all=all && high;
+        any=any || high;
+        parity=parity != high;
+    }
     bool result=false;
     switch(k) {
-    case 0: result=a && b; break;
-    case 1: result=a || b; break;
-    case 2: result=a != b; break;
-    case 4: result=!(a && b); break;
-    case 5: result=!(a || b); break;
-    case 6: result=a == b; break;
+    case 0: result=all; break;
+    case 1: result=any; break;
+    case 2: result=parity; break;
+    case 4: result=!all; break;
+    case 5: result=!any; break;
+    case 6: result=!parity; break;
     default: return false;
     }
     *out=result ? 10. : 0.;
