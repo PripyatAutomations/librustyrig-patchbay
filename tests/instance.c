@@ -26,17 +26,32 @@ int main(int argc, char **argv) {
     for (unsigned i = 0; i < 64; ++i) in[i] = sinf(i * .05f);
     g_assert_true(rrpb_instance_process(instance, in, out, 64, .8f));
     g_assert_false(rrpb_instance_process(instance, in, out, 321, .8f));
+    /* CNG exposes a numeric state that must survive a generation swap. */
+    rrpb_instance *cng = rrpb_instance_create(
+        registry, "rr-core:audio/cng", "test.cng", 16000, 1, &error);
+    g_assert_nonnull(cng);
+    g_assert_true(rrpb_instance_set_number(cng, "level_db", -62.0));
+    double level = 0;
+    g_assert_true(rrpb_instance_get_number(cng, "level_db", &level));
+    g_assert_cmpfloat(level, ==, -62.0);
     g_assert_true(rrpb_registry_load(registry, argv[2], &error));
     g_assert_null(error);
     /* The host has quiesced the instance and drained all callbacks here. */
     g_assert_true(rrpb_instance_replace_quiesced(instance, registry, &error));
     g_assert_null(error);
     g_assert_cmpuint(rrpb_instance_generation(instance), ==, 2026122702ULL);
+    g_assert_true(rrpb_instance_replace_quiesced(cng, registry, &error));
+    g_assert_null(error);
+    g_assert_cmpuint(rrpb_instance_generation(cng), ==, 2026122702ULL);
+    level = 0;
+    g_assert_true(rrpb_instance_get_number(cng, "level_db", &level));
+    g_assert_cmpfloat(level, ==, -62.0);
     g_assert_true(rrpb_instance_process(instance, in, out, 64, .8f));
     for (unsigned i = 0; i < 64; ++i) g_assert_true(isfinite(out[i]));
     g_assert_true(rrpb_instance_replace_quiesced(instance, registry, &error));
     g_assert_null(error);
     g_assert_cmpuint(rrpb_registry_collect(registry), ==, 1);
+    rrpb_instance_destroy_quiesced(cng);
     rrpb_instance_destroy_quiesced(instance);
     rrpb_registry_free(registry);
     puts("PASS: external processor creation and quiesced generation swap");
