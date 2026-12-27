@@ -11,6 +11,16 @@ void rrpb_registry_free(rrpb_registry *registry);
  * The optional error is allocated with g_malloc and freed with g_free.
  */
 bool rrpb_registry_load(rrpb_registry *registry, const char *path, char **error);
+/* Scan one administrator-trusted absolute directory for immutable
+ * rrpb-<family>-YYYYMMDDNN.<platform extension> files. Never follows
+ * symlinks; duplicate loaded paths are skipped. Untrusted or malformed
+ * candidates are ignored. Returns the number newly registered.
+ * 'rejected' receives the number of matching files that failed validation.
+ * A filesystem monitor or Config > Plugins command may invoke this after
+ * package installation; this scan alone never swaps running graph instances.
+ */
+unsigned rrpb_registry_scan(rrpb_registry *registry, const char *directory,
+                            unsigned *rejected);
 /* Acquires the newest registered implementation of a stable block type.
  * The lease pins its library and all descriptor/function pointers.
  */
