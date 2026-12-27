@@ -12,7 +12,7 @@ GENERATION ?= $(shell date -u +%Y%m%d)01
 REVISION ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 NEXT_GENERATION := $(shell expr $(GENERATION) + 1)
 MODULE_DIR = $(LIBDIR)/rustyrig/patchbay
-MODULES ?= logic routing timers audio dsp
+MODULES ?= logic routing timers audio dsp filters
 BUILD_CORE ?= 1
 INSTALL_DEV ?= 1
 CORE_TARGETS = $(if $(filter 1,$(BUILD_CORE)),$(BUILD)/librrpb-core.so.1)
@@ -42,8 +42,10 @@ test: all $(BUILD)/smoke $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BU
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-audio-$(GENERATION).so rr-core:audio/squelch rrpb.audio
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-dsp-$(GENERATION).so rr-core:dsp/beep-buster rrpb.dsp
+	./$(BUILD)/smoke ./$(BUILD)/rrpb-filters-$(GENERATION).so rr-core:filter/low-pass rrpb.filters
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 2
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
+	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-filters-$(GENERATION).so 3
 	./$(BUILD)/handoff ./$(BUILD)/rrpb-audio-$(GENERATION).so ./$(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so
 	./$(BUILD)/watch-test ./$(BUILD)/rrpb-audio-$(GENERATION).so
 install: all
@@ -65,6 +67,8 @@ $(BUILD)/rrpb-audio-$(GENERATION).so: blocks/dsp/utility-dsp.c blocks/shared/aud
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared \
 		-DRRPB_UTILITY_FAMILY=1 -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
 		blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
+$(BUILD)/rrpb-filters-$(GENERATION).so: blocks/filters/module.c blocks/shared/audio.processors.c include/rrpb/audio.processors.h include/rrpb/block.runtime.h include/rrpb/abi.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/filters/module.c blocks/shared/audio.processors.c -o $@ -lm
 $(BUILD)/rrpb-dsp-$(GENERATION).so: blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c include/rrpb/audio.processors.h include/rrpb/block.runtime.h include/rrpb/abi.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared \
 		-DRRPB_UTILITY_FAMILY=2 -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
