@@ -1,25 +1,37 @@
-# Bootstrap development targets. This repo will grow independent Debian
-# source-package directories per component; do not pretend that one
-# dpkg-buildpackage invocation can rebuild just one binary package.
+# SPDX-License-Identifier: MIT
 CC ?= cc
 PKG_CFLAGS := $(shell pkg-config --cflags gmodule-2.0)
 PKG_LIBS := $(shell pkg-config --libs gmodule-2.0)
 CFLAGS ?= -O2 -g -Wall -Wextra -Werror
 CPPFLAGS += -Iinclude
 BUILD ?= build
+PREFIX ?= /usr
+LIBDIR ?= $(PREFIX)/lib/$(shell dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || echo)
+DESTDIR ?=
 GENERATION ?= $(shell date -u +%Y%m%d)01
 REVISION ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
-all: $(BUILD)/librrpb-core.so $(BUILD)/rrpb-logic-$(GENERATION).so
+MODULE_DIR = $(LIBDIR)/rustyrig/patchbay
+MODULES = logic routing timers
+MODULE_TARGETS = $(foreach m,$(MODULES),$(BUILD)/rrpb-$(m)-$(GENERATION).so)
+all: $(BUILD)/librrpb-core.so $(MODULE_TARGETS)
 $(BUILD):
 	mkdir -p $(BUILD)
 $(BUILD)/librrpb-core.so: core/loader.c include/rrpb/abi.h include/rrpb/loader.h | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS)
-$(BUILD)/rrpb-logic-$(GENERATION).so: blocks/logic/module.c include/rrpb/abi.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS)
+$(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' $< -o $@
 $(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 test: all $(BUILD)/smoke
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
+install: all
+	install -d $(DESTDIR)$(LIBDIR) $(DESTDIR)$(MODULE_DIR) $(DESTDIR)$(PREFIX)/include/rrpb
+	install -m 0755 $(BUILD)/librrpb-core.so $(DESTDIR)$(LIBDIR)/librrpb-core.so.1
+	ln -sfn librrpb-core.so.1 $(DESTDIR)$(LIBDIR)/librrpb-core.so
+	install -m 0755 $(MODULE_TARGETS) $(DESTDIR)$(MODULE_DIR)/
+	install -m 0644 include/rrpb/*.h $(DESTDIR)$(PREFIX)/include/rrpb/
+deb:
+	dpkg-buildpackage -b -us -uc
 clean:
 	rm -rf $(BUILD)
-.PHONY: all test clean
+.PHONY: all test install deb clean
