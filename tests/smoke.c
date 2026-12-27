@@ -20,6 +20,16 @@ int main(int argc, char **argv) {
     desc = rrpb_lease_module(lease);
     g_assert_cmpstr(desc->module_id, ==, module_id);
     g_assert_cmpstr(rrpb_lease_block(lease)->type_id, ==, type_id);
+    rrpb_lease *specific = rrpb_registry_acquire_generation(
+        registry, type_id, desc->generation);
+    g_assert_nonnull(specific);
+    g_assert_true(rrpb_lease_module(specific) == desc);
+    g_assert_null(rrpb_registry_acquire_generation(registry, type_id, 0));
+    g_assert_null(rrpb_registry_acquire_generation(
+        registry, type_id, desc->generation + 1));
+    g_assert_null(rrpb_registry_acquire_generation(
+        registry, "missing:block", desc->generation));
+    rrpb_lease_release(specific);
     g_assert_false(rrpb_registry_load(registry, argv[1], &error));
     g_assert_nonnull(error);
     g_free(error);
