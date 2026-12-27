@@ -234,6 +234,47 @@ unsigned rrpb_registry_scan(rrpb_registry *r, const char *directory,
     return count;
 }
 
+size_t rrpb_registry_catalog(rrpb_registry *r,
+                             rrpb_catalog_entry *out, size_t capacity) {
+    if (!r || (!out && capacity)) return 0;
+    size_t count=0;
+    g_mutex_lock(&r->lock);
+    for (guint i=0;i<r->generations->len;i++) {
+        const generation *g=g_ptr_array_index(r->generations,i);
+        for (size_t j=0;j<g->spec->block_count;j++) {
+            const rrpb_block_descriptor *b=&g->spec->blocks[j];
+            bool newer=false;
+            for (guint k=0;k<r->generations->len && !newer;k++) {
+                const generation *h=g_ptr_array_index(r->generations,k);
+                if(h==g || h->spec->generation<=g->spec->generation)continue;
+                for(size_t n=0;n<h->spec->block_count;n++)
+                    if(!strcmp(b->type_id,h->spec->blocks[n].type_id)) {
+                        newer=true;
+                        break;
+                    }
+            }
+            if(newer)continue;
+            if(count<capacity) {
+                rrpb_catalog_entry *entry=&out[count];
+                memset(entry,0,sizeof(*entry));
+                g_strlcpy(entry->type_id,b->type_id,sizeof(entry->type_id));
+                g_strlcpy(entry->label,b->label ? b->label : "",
+                          sizeof(entry->label));
+                g_strlcpy(entry->category,b->category ? b->category : "",
+                          sizeof(entry->category));
+                g_strlcpy(entry->module_id,g->spec->module_id,
+                          sizeof(entry->module_id));
+                entry->generation=g->spec->generation;
+                entry->pcm_runtime=g->runtime != NULL;
+                entry->control_runtime=g->control != NULL;
+            }
+            count++;
+        }
+    }
+    g_mutex_unlock(&r->lock);
+    return count;
+}
+
 rrpb_lease *rrpb_registry_acquire(rrpb_registry *r, const char *type_id) {
     generation *best = NULL;
     const rrpb_block_descriptor *block = NULL;
