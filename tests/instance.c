@@ -36,11 +36,15 @@ int main(int argc, char **argv) {
     g_assert_cmpfloat(level, ==, -62.0);
     g_assert_true(rrpb_registry_load(registry, argv[2], &error));
     g_assert_null(error);
-    /* The host has quiesced the instance and drained all callbacks here. */
-    g_assert_true(rrpb_instance_replace_quiesced(instance, registry, &error));
+    g_assert_false(rrpb_instance_replace_live(instance, registry, 0, &error));
+    g_assert_nonnull(error);
+    g_clear_pointer(&error, g_free);
+    g_assert_cmpuint(rrpb_instance_generation(instance), ==, 2026122701ULL);
+    /* The live gate drains all callbacks before migration. */
+    g_assert_true(rrpb_instance_replace_live(instance, registry, 1000, &error));
     g_assert_null(error);
     g_assert_cmpuint(rrpb_instance_generation(instance), ==, 2026122702ULL);
-    g_assert_true(rrpb_instance_replace_quiesced(cng, registry, &error));
+    g_assert_true(rrpb_instance_replace_live(cng, registry, 1000, &error));
     g_assert_null(error);
     g_assert_cmpuint(rrpb_instance_generation(cng), ==, 2026122702ULL);
     level = 0;
@@ -48,7 +52,7 @@ int main(int argc, char **argv) {
     g_assert_cmpfloat(level, ==, -62.0);
     g_assert_true(rrpb_instance_process(instance, in, out, 64, .8f));
     for (unsigned i = 0; i < 64; ++i) g_assert_true(isfinite(out[i]));
-    g_assert_true(rrpb_instance_replace_quiesced(instance, registry, &error));
+    g_assert_true(rrpb_instance_replace_live(instance, registry, 1000, &error));
     g_assert_null(error);
     g_assert_cmpuint(rrpb_registry_collect(registry), ==, 1);
     rrpb_instance_destroy_quiesced(cng);
