@@ -1,6 +1,0 @@
-librustyrig-patchbay (0.1.0) unstable; urgency=medium
-
-  * Bootstrap versioned patchbay block modules and loader.
-  * Split Debian output into core, SDK, logic, routing, and timers.
-
- -- Pripyat Automations <dangerousdevices@istabpeople.com>  Sat, 26 Dec 2026 23:00:00 -0500

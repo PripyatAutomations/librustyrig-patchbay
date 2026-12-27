@@ -1,0 +1,195 @@
+/* SPDX-License-Identifier: MIT */
+#include <rrpb/loader.h>
+#include <glib.h>
+#include <gmodule.h>
+#include <string.h>
+#include <stddef.h>
+typedef struct {
+    GModule *lib;
+    const rrpb_module_descriptor *spec;
+    char *path;
+    unsigned leases;
+} generation;
+struct rrpb_registry {
+    GMutex lock;
+    GPtrArray *generations;
+    rrpb_host_api host;
+};
+struct rrpb_lease {
+    rrpb_registry *registry;
+    generation *gen;
+    const rrpb_block_descriptor *block;
+};
+static void set_error(char **out, const char *msg) {
+    if (out) *out = g_strdup(msg);
+}
+static void dispose_generation(generation *gen) {
+    if (gen->spec->shutdown) gen->spec->shutdown();
+    g_module_close(gen->lib);
+    g_free(gen->path);
+    g_free(gen);
+}
+rrpb_registry *rrpb_registry_new(const rrpb_host_api *host) {
+    rrpb_registry *r;
+    if (host && host->size < sizeof(rrpb_host_api)) return NULL;
+    r = g_new0(rrpb_registry, 1);
+    g_mutex_init(&r->lock);
+    r->generations = g_ptr_array_new();
+    r->host.size = sizeof r->host;
+    if (host) r->host.log = host->log;
+    return r;
+}
+bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
+    GModule *lib;
+    rrpb_module_query_fn query = NULL;
+    const rrpb_module_descriptor *d;
+    generation *gen;
+    if (error) *error = NULL;
+    if (!r || !path || !*path) { set_error(error, "Invalid arguments"); return false; }
+    if (!g_module_supported()) { set_error(error, "Dynamic modules unsupported"); return false; }
+    lib = g_module_open(path, G_MODULE_BIND_LOCAL);
+    if (!lib) { set_error(error, g_module_error()); return false; }
+    if (!g_module_symbol(lib, "rrpb_module_query", (gpointer *)&query) || !query) {
+        set_error(error, "No rrpb_module_query symbol"); goto fail;
+    }
+    d = query();
+    if (!d || d->size != sizeof(*d) ||
+        d->abi_version != RRPB_MODULE_ABI_VERSION ||
+        !d->abi_fingerprint ||
+        strcmp(d->abi_fingerprint, RRPB_MODULE_ABI_FINGERPRINT) ||
+        !d->module_id || !*d->module_id || !d->generation ||
+        (!d->blocks && d->block_count)) {
+        set_error(error, "Incompatible or malformed module descriptor"); goto fail;
+    }
+    for (size_t i = 0; i < d->block_count; i++) {
+        if (!d->blocks[i].type_id || !*d->blocks[i].type_id) {
+            set_error(error, "Module has empty block type ID"); goto fail;
+        }
+        for (size_t j = i + 1; j < d->block_count; j++)
+            if (!strcmp(d->blocks[i].type_id, d->blocks[j].type_id)) {
+                set_error(error, "Duplicate block type within module"); goto fail;
+            }
+    }
+    g_mutex_lock(&r->lock);
+    for (guint i = 0; i < r->generations->len; i++) {
+        generation *old = g_ptr_array_index(r->generations, i);
+        if (!strcmp(old->spec->module_id, d->module_id) &&
+            old->spec->generation == d->generation) {
+            g_mutex_unlock(&r->lock);
+            set_error(error, "Module generation is already registered"); goto fail;
+        }
+        /* Multiple producers for one stable block ID are a configuration error. */
+        if (strcmp(old->spec->module_id, d->module_id))
+            for (size_t j = 0; j < old->spec->block_count; j++)
+                for (size_t k = 0; k < d->block_count; k++)
+                    if (!strcmp(old->spec->blocks[j].type_id, d->blocks[k].type_id)) {
+                        g_mutex_unlock(&r->lock);
+                        set_error(error, "Block type ID owned by another module"); goto fail;
+                    }
+    }
+    /* Module callbacks must not re-enter the registry during init/shutdown. */
+    if (d->init && !d->init(&r->host)) {
+        g_mutex_unlock(&r->lock);
+        set_error(error, "Module init rejected load"); goto fail;
+    }
+    gen = g_new0(generation, 1);
+    gen->lib = lib;
+    gen->spec = d;
+    gen->path = g_strdup(path);
+    g_ptr_array_add(r->generations, gen);
+    g_mutex_unlock(&r->lock);
+    return true;
+fail:
+    g_module_close(lib);
+    return false;
+}
+rrpb_lease *rrpb_registry_acquire(rrpb_registry *r, const char *type_id) {
+    generation *best = NULL;
+    const rrpb_block_descriptor *block = NULL;
+    rrpb_lease *lease = NULL;
+    if (!r || !type_id) return NULL;
+    g_mutex_lock(&r->lock);
+    for (guint i = 0; i < r->generations->len; i++) {
+        generation *g = g_ptr_array_index(r->generations, i);
+        for (size_t j = 0; j < g->spec->block_count; j++)
+            if (!strcmp(type_id, g->spec->blocks[j].type_id) &&
+                (!best || g->spec->generation > best->spec->generation)) {
+                best = g;
+                block = &g->spec->blocks[j];
+            }
+    }
+    if (best) {
+        best->leases++;
+        lease = g_new(rrpb_lease, 1);
+        lease->registry = r;
+        lease->gen = best;
+        lease->block = block;
+    }
+    g_mutex_unlock(&r->lock);
+    return lease;
+}
+const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
+    return l ? l->block : NULL;
+}
+const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *l) {
+    return l ? l->gen->spec : NULL;
+}
+void rrpb_lease_release(rrpb_lease *l) {
+    if (!l) return;
+    g_mutex_lock(&l->registry->lock);
+    g_assert(l->gen->leases != 0);
+    l->gen->leases--;
+    g_mutex_unlock(&l->registry->lock);
+    g_free(l);
+}
+unsigned rrpb_registry_collect(rrpb_registry *r) {
+    unsigned removed = 0;
+    if (!r) return 0;
+    g_mutex_lock(&r->lock);
+    for (guint i = 0; i < r->generations->len;) {
+        generation *g = g_ptr_array_index(r->generations, i);
+        bool superseded = false;
+        for (guint j = 0; j < r->generations->len; j++) {
+            generation *newer = g_ptr_array_index(r->generations, j);
+            if (newer != g &&
+                !strcmp(newer->spec->module_id, g->spec->module_id) &&
+                newer->spec->generation > g->spec->generation) {
+                superseded = true;
+                break;
+            }
+        }
+        if (!superseded || g->leases || (g->spec->can_unload && !g->spec->can_unload())) {
+            i++;
+            continue;
+        }
+        g_ptr_array_remove_index(r->generations, i);
+        dispose_generation(g);
+        removed++;
+    }
+    g_mutex_unlock(&r->lock);
+    return removed;
+}
+void rrpb_registry_free(rrpb_registry *r) {
+    if (!r) return;
+    g_mutex_lock(&r->lock);
+    /* A registry with live leases must NOT be destroyed. */
+    for (guint i = 0; i < r->generations->len; i++) {
+        generation *g = g_ptr_array_index(r->generations, i);
+        if (g->leases) {
+            g_mutex_unlock(&r->lock);
+            g_warning("Patchbay registry still has live module leases; retaining it");
+            return;
+        }
+        if (g->spec->can_unload && !g->spec->can_unload()) {
+            g_mutex_unlock(&r->lock);
+            g_warning("Patchbay module refuses unload; retaining registry");
+            return;
+        }
+    }
+    for (guint i = 0; i < r->generations->len; i++)
+        dispose_generation(g_ptr_array_index(r->generations, i));
+    g_ptr_array_free(r->generations, TRUE);
+    g_mutex_unlock(&r->lock);
+    g_mutex_clear(&r->lock);
+    g_free(r);
+}

@@ -1,8 +1,0 @@
-Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: librustyrig-patchbay
-Source: https://github.com/PripyatAutomations/librustyrig-patchbay
-
-Files: *
-Copyright: 2026 Pripyat Automations
-License: MIT
- Licensed under the MIT License.
