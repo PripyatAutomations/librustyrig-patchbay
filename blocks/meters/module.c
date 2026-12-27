@@ -43,9 +43,35 @@ static bool pcm(const float *in, size_t frames, bool connected,
     *out=next;
     return true;
 }
+static bool pcm_s16(const int16_t *in, size_t frames,
+                    unsigned channels, unsigned channel, bool connected,
+                    rrpb_meter_sample_v1 *out) {
+    if (!out || out->size != sizeof(*out) || !channels ||
+        channel>=channels || (connected && frames && !in))
+        return false;
+    rrpb_meter_sample_v1 next={.size=sizeof(*out)};
+    if (!connected || !frames) { *out=next; return true; }
+    unsigned peak=0;
+    double mean=0;
+    for (size_t i=0;i<frames;i++) {
+        int32_t v=in[i*(size_t)channels+channel];
+        unsigned mag=(unsigned)(v<0 ? -v : v);
+        if (mag>peak)peak=mag;
+        double normalized=(double)v/32768.;
+        double square=normalized*normalized;
+        mean+=(square-mean)/(double)(i+1);
+    }
+    next.valid=true;
+    next.volts=10.*(double)peak/32768.;
+    next.peak=next.volts;
+    next.rms=10.*sqrt(mean);
+    next.frames=frames;
+    *out=next;
+    return true;
+}
 static const rrpb_meter_api_v1 api={
     .size=sizeof(api),.abi_version=RRPB_METER_ABI_VERSION,
-    .provider_id="rrpb.meters",.cv=cv,.pcm=pcm
+    .provider_id="rrpb.meters",.cv=cv,.pcm=pcm,.pcm_s16=pcm_s16
 };
 RRPB_EXPORT const rrpb_meter_api_v1 *rrpb_meter_entry_v1(uint32_t v) {
     return v==RRPB_METER_ABI_VERSION ? &api : NULL;
