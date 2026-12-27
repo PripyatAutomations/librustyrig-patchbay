@@ -8,7 +8,7 @@ int main(int argc, char **argv) {
     rrpb_registry *r = rrpb_registry_new(NULL);
     unsigned rejected = 0;
     g_assert_nonnull(r);
-    g_assert_cmpuint(rrpb_registry_scan(r, path, &rejected), ==, 9);
+    g_assert_cmpuint(rrpb_registry_scan(r, path, &rejected), ==, 10);
     g_assert_cmpuint(rejected, ==, 0);
     for (unsigned i = 0; i < 2; i++) {
         rrpb_lease *a = rrpb_registry_acquire(r, "rr-core:audio/squelch");
@@ -17,6 +17,7 @@ int main(int argc, char **argv) {
         rrpb_lease *sw = rrpb_registry_acquire(r, "switch:ab");
         rrpb_lease *t = rrpb_registry_acquire(r, "timer:solar");
         rrpb_lease *meter = rrpb_registry_acquire(r, "meter:voltage");
+        rrpb_lease *generator = rrpb_registry_acquire(r,"rr-core:generator/sine");
         rrpb_lease *f = rrpb_registry_acquire(r, "rr-core:filter/low-pass");
         rrpb_lease *tone = rrpb_registry_acquire(r, "rr-core:dsp/tone-detector");
         rrpb_lease *output_sw = rrpb_registry_acquire(r, "rr-core:audio/output-switch-1x8");
@@ -28,6 +29,8 @@ int main(int argc, char **argv) {
         g_assert_nonnull(t);
         g_assert_nonnull(meter);
         g_assert_nonnull(rrpb_lease_meter(meter));
+        g_assert_nonnull(generator);
+        g_assert_nonnull(rrpb_lease_generator(generator));
         g_assert_nonnull(f);
         g_assert_nonnull(tone);
         g_assert_nonnull(output_sw);
@@ -54,6 +57,7 @@ int main(int argc, char **argv) {
         rrpb_lease_release(l);rrpb_lease_release(sw);rrpb_lease_release(t);
         rrpb_lease_release(f);
         rrpb_lease_release(meter);
+        rrpb_lease_release(generator);
         rrpb_lease_release(tone);
         rrpb_lease_release(output_sw);
         rrpb_lease_release(input_sw);
