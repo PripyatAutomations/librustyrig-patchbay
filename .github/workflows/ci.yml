@@ -8,6 +8,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y libglib2.0-dev pkg-config build-essential
+        run: sudo apt-get update && sudo apt-get install -y libglib2.0-dev pkg-config build-essential debhelper dpkg-dev
       - name: Build and smoke test
         run: make -j2 test
+      - name: Build Debian packages
+        run: make deb
+      - name: Verify split packages
+        run: |
+          dpkg-deb --field ../librustyrig-patchbay-core_*.deb Package
+          dpkg-deb --field ../librustyrig-patchbay-logic_*.deb Package
+          dpkg-deb --field ../librustyrig-patchbay-routing_*.deb Package
+          dpkg-deb --field ../librustyrig-patchbay-timers_*.deb Package
