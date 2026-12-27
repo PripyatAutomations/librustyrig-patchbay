@@ -42,22 +42,29 @@ ifeq ($(INSTALL_DEV),1)
 	ln -sfn librrpb-core.so.1 $(DESTDIR)$(LIBDIR)/librrpb-core.so
 	install -m 0644 include/rrpb/*.h $(DESTDIR)$(PREFIX)/include/rrpb/
 endif
-# Real DSP provider migrated from librustyrig/plugins/utility-dsp.c.
-# Build separately after librustyrig-dev is installed; the default core
-# packaging stage must not depend on librustyrig (dependency cycle).
-$(BUILD)/rrpb-utility-dsp-$(GENERATION).so: blocks/dsp/utility-dsp.c include/rrpb/abi.h | $(BUILD)
+# Executable processors, split by family, share one source until their
+# implementations are refactored. Build after librustyrig-dev is installed.
+# The core + catalog families remain buildable without librustyrig-dev.
+$(BUILD)/rrpb-audio-$(GENERATION).so: blocks/dsp/utility-dsp.c include/rrpb/abi.h | $(BUILD)
 	@pkg-config --exists librustyrig || { echo 'Install librustyrig-dev first' >&2; exit 1; }
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared \
-		-DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
+		-DRRPB_UTILITY_FAMILY=1 -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
+		$(shell pkg-config --cflags librustyrig) $< -o $@ \
+		$(shell pkg-config --libs librustyrig) -lm
+$(BUILD)/rrpb-dsp-$(GENERATION).so: blocks/dsp/utility-dsp.c include/rrpb/abi.h | $(BUILD)
+	@pkg-config --exists librustyrig || { echo 'Install librustyrig-dev first' >&2; exit 1; }
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared \
+		-DRRPB_UTILITY_FAMILY=2 -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
 		$(shell pkg-config --cflags librustyrig) $< -o $@ \
 		$(shell pkg-config --libs librustyrig) -lm
 $(BUILD)/test-utility-plugin: tests/utility_plugin.c | $(BUILD)
 	@pkg-config --exists librustyrig || { echo 'Install librustyrig-dev first' >&2; exit 1; }
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(shell pkg-config --cflags librustyrig) \
 		$< -o $@ $(PKG_LIBS) -lm
-utility-dsp: $(BUILD)/rrpb-utility-dsp-$(GENERATION).so
+utility-dsp: $(BUILD)/rrpb-audio-$(GENERATION).so $(BUILD)/rrpb-dsp-$(GENERATION).so
 test-utility-dsp: utility-dsp $(BUILD)/test-utility-plugin
-	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-utility-dsp-$(GENERATION).so
+	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 2
+	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
 deb:
 	dpkg-buildpackage -b -us -uc
 clean:
