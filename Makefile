@@ -36,7 +36,7 @@ $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so: blocks/timers/module.c include/
 	mkdir -p $(BUILD)/next
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(NEXT_GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/timers/module.c -o $@ -lm
 $(BUILD)/timer-handoff: tests/timer_handoff.c include/rrpb/handoff.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/timer-test: tests/timers.c include/rrpb/timer.h $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-timers-$(GENERATION).so | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/control-test: tests/control.c include/rrpb/control.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
