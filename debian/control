@@ -2,7 +2,7 @@ Source: librustyrig-patchbay
 Section: libs
 Priority: optional
 Maintainer: Pripyat Automations <dangerousdevices@istabpeople.com>
-Build-Depends: debhelper-compat (= 13), pkg-config, libglib2.0-dev, librustyrig-dev (>= 0.1) <!pkg.rrpb.bootstrap-only !pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only>
+Build-Depends: debhelper-compat (= 13), pkg-config, libglib2.0-dev
 Standards-Version: 4.7.2
 Rules-Requires-Root: no
 Homepage: https://github.com/PripyatAutomations/librustyrig-patchbay
@@ -47,13 +47,13 @@ Description: RustyRig patchbay timer descriptor module
 Package: librustyrig-patchbay-audio
 Architecture: any
 Build-Profiles: <!pkg.rrpb.bootstrap-only !pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.dsp-only>
-Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), librustyrig1, ${shlibs:Depends}, ${misc:Depends}
+Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), ${shlibs:Depends}, ${misc:Depends}
 Description: RustyRig patchbay audio processors
  Loadable Squelch and Comfort Noise Generator processing blocks.
 
 Package: librustyrig-patchbay-dsp
 Architecture: any
 Build-Profiles: <!pkg.rrpb.bootstrap-only !pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only>
-Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), librustyrig1, ${shlibs:Depends}, ${misc:Depends}
+Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), ${shlibs:Depends}, ${misc:Depends}
 Description: RustyRig patchbay DSP processors
  Loadable Beep Buster and Speech Detector processing blocks.
