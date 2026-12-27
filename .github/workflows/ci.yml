@@ -19,3 +19,11 @@ jobs:
           dpkg-deb --field ../librustyrig-patchbay-logic_*.deb Package
           dpkg-deb --field ../librustyrig-patchbay-routing_*.deb Package
           dpkg-deb --field ../librustyrig-patchbay-timers_*.deb Package
+      - name: Verify one-package Debian profiles
+        run: |
+          for part in core logic routing timers; do
+            rm -f ../librustyrig-patchbay-*.deb
+            DEB_BUILD_PROFILES=pkg.rrpb.${part}-only dpkg-buildpackage -b -us -uc
+            test "$(find .. -maxdepth 1 -name 'librustyrig-patchbay-*.deb' | wc -l)" -eq 1
+            dpkg-deb --field ../librustyrig-patchbay-${part}_*.deb Package
+          done
