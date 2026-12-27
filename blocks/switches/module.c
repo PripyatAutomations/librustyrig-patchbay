@@ -72,19 +72,17 @@ static bool sw_process(void *instance,
       ninputs!=(sw->kind==1 ? 1u:8u) ||
       noutputs!=(sw->kind==1 ? 8u:1u))
       return false;
-   for(uint32_t k=0;k<noutputs;k++) {
-      if(!outputs[k])return false;
-   }
    *active=0;
-   /* Every inactive output is zeroed, but downstream must use the active
-    * mask instead of treating zeros as valid live audio. No implicit mix,
-    * amplification, SRC or PTT authorization is performed here. */
+   /* The host may omit buffers for inactive outlets, avoiding eight
+    * redundant scratch buffers in the real-time callback. Provided buffers
+    * are cleared, but a consumer is live ONLY when its mask bit is set. */
    for(uint32_t k=0;k<noutputs;k++)
-      memset(outputs[k],0,frames*sizeof(float));
+      if(outputs[k])memset(outputs[k],0,frames*sizeof(float));
    if(!selected)return true;
    const unsigned input=sw->kind==1 ? 0u : selected-1u;
    const unsigned output=sw->kind==1 ? selected-1u : 0u;
    if(!inputs[input])return true;
+   if(!outputs[output])return false;
    memcpy(outputs[output],inputs[input],frames*sizeof(float));
    *active=UINT32_C(1)<<output;
    return true;
