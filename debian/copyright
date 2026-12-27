@@ -7,7 +7,7 @@ Copyright: 2026 Pripyat Automations
 License: MIT
  Licensed under the MIT License.
 
-Files: blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c include/rrpb/audio.processors.h include/rrpb/block.runtime.h tests/utility_plugin.c
+Files: blocks/filters/module.c blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c include/rrpb/audio.processors.h include/rrpb/block.runtime.h tests/utility_plugin.c
 Copyright: 2026 Pripyat Automations
 License: GPL-2.0-only
  GNU General Public License version 2 only.
