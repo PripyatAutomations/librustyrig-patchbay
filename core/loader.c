@@ -11,6 +11,7 @@ typedef struct {
     const rrpb_control_api_v1 *control;
     const rrpb_pcm_multiport_api_v1_t *multiport;
     const rrpb_timer_api_v1 *timer;
+    const rrpb_meter_api_v1 *meter;
     char *path;
     unsigned leases;
 } generation;
@@ -54,6 +55,8 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     rrpb_control_entry_v1_fn control_entry = NULL;
     rrpb_pcm_multiport_entry_v1_fn multiport_entry = NULL;
     rrpb_timer_entry_v1_fn timer_entry = NULL;
+    rrpb_meter_entry_v1_fn meter_entry = NULL;
+    const rrpb_meter_api_v1 *meter = NULL;
     const rrpb_timer_api_v1 *timer = NULL;
     const rrpb_control_api_v1 *control = NULL;
     const rrpb_pcm_multiport_api_v1_t *multiport = NULL;
@@ -222,6 +225,19 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
             }
         }
     }
+    if (g_module_symbol(lib,"rrpb_meter_entry_v1",(gpointer *)&meter_entry)) {
+        meter=meter_entry ? meter_entry(RRPB_METER_ABI_VERSION) : NULL;
+        if (!meter || meter->size!=sizeof(*meter) ||
+            meter->abi_version!=RRPB_METER_ABI_VERSION ||
+            !meter->provider_id || strcmp(meter->provider_id,d->module_id) ||
+            !meter->cv || !meter->pcm) {
+            set_error(error,"Invalid meter runtime ABI"); goto fail;
+        }
+        for (size_t i=0;i<d->block_count;i++)
+            if (strncmp(d->blocks[i].type_id,"meter:",6)) {
+                set_error(error,"Meter runtime class ID mismatch"); goto fail;
+            }
+    }
     g_mutex_lock(&r->lock);
     for (guint i = 0; i < r->generations->len; i++) {
         generation *old = g_ptr_array_index(r->generations, i);
@@ -251,6 +267,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->control = control;
     gen->multiport = multiport;
     gen->timer = timer;
+    gen->meter = meter;
     gen->path = g_strdup(path);
     g_ptr_array_add(r->generations, gen);
     g_mutex_unlock(&r->lock);
@@ -390,6 +407,9 @@ const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
 }
 const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *l) {
     return l ? l->gen->multiport : NULL;
+}
+const rrpb_meter_api_v1 *rrpb_lease_meter(const rrpb_lease *l) {
+    return l ? l->gen->meter : NULL;
 }
 const rrpb_timer_api_v1 *rrpb_lease_timer(const rrpb_lease *l) {
     return l ? l->gen->timer : NULL;
