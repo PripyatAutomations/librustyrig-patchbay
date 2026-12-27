@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 CC ?= cc
-PKG_CFLAGS := $(shell pkg-config --cflags gmodule-2.0)
-PKG_LIBS := $(shell pkg-config --libs gmodule-2.0)
+PKG_CFLAGS := $(shell pkg-config --cflags gmodule-2.0 gio-2.0)
+PKG_LIBS := $(shell pkg-config --libs gmodule-2.0 gio-2.0)
 CFLAGS ?= -O2 -g -Wall -Wextra -Werror
 CPPFLAGS += -Iinclude
 BUILD ?= build
@@ -28,11 +28,11 @@ $(BUILD)/rrpb-core.pc: Makefile | $(BUILD)
 		'includedir=$(PREFIX)/include' \
 		'module_dir=$(MODULE_DIR)' \
 		'' 'Name: rrpb-core' 'Description: RustyRig patchbay module runtime' \
-		'Version: 0.1.0' 'Requires.private: gmodule-2.0' \
+		'Version: 0.1.0' 'Requires.private: gmodule-2.0 gio-2.0' \
 		'Libs: -L$${libdir} -lrrpb-core' \
 		'Cflags: -I$${includedir}' > $@
-$(BUILD)/librrpb-core.so: core/loader.c core/instance.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/instance.h | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/instance.c -o $@ $(PKG_LIBS)
+$(BUILD)/librrpb-core.so: core/loader.c core/instance.c core/watch.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/instance.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/instance.c core/watch.c -o $@ $(PKG_LIBS)
 $(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
 	ln -sfn librrpb-core.so $(BUILD)/librrpb-core.so.1
 $(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h | $(BUILD)
