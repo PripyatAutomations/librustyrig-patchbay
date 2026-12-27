@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <rrpb/loader.h>
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+static void one(const rrpb_pcm_multiport_api_v1_t *api,unsigned klass,
+                unsigned rate) {
+   const rrpb_pcm_multiport_class_v1_t *c=&api->classes[klass];
+   rr_block_plugin_instance_v1_t config={"test.switch",rate,1};
+   void *sw=api->create(c->type_id,&config);
+   assert(sw);
+   const unsigned ni=c->pcm_inputs,no=c->pcm_outputs;
+   float source[8][320],sink[8][320];
+   const float *inputs[8]={0};
+   float *outputs[8]={0};
+   for(unsigned i=0;i<ni;i++) {
+      inputs[i]=source[i];
+      for(unsigned k=0;k<320;k++)source[i][k]=.01f*(float)(i+1);
+   }
+   for(unsigned i=0;i<no;i++)outputs[i]=sink[i];
+   for(unsigned selected=0;selected<=8;selected++) {
+      uint32_t active=UINT32_MAX;
+      for(unsigned k=0;k<no;k++)
+         for(unsigned j=0;j<320;j++)sink[k][j]=NAN;
+      assert(api->process(sw,inputs,ni,outputs,no,320,selected,&active));
+      assert(active==(selected ? (UINT32_C(1)<<(klass==0 ? selected-1:0)) : 0));
+      for(unsigned k=0;k<no;k++)for(unsigned j=0;j<320;j++) {
+         const float expected=selected && (klass==0 ? k==selected-1 : k==0) ?
+             (klass==0 ? source[0][j] : source[selected-1][j]) : 0.f;
+         assert(sink[k][j]==expected);
+      }
+   }
+   /* An unplugged selected input cannot imply a live output. */
+   const unsigned sel=3,src=klass==0 ? 0 : sel-1;
+   inputs[src]=NULL;
+   uint32_t active=UINT32_MAX;
+   assert(api->process(sw,inputs,ni,outputs,no,320,sel,&active));
+   assert(!active);
+   for(unsigned k=0;k<no;k++)for(unsigned j=0;j<320;j++)
+      assert(sink[k][j]==0.f);
+   inputs[src]=source[src];
+   assert(!api->process(sw,inputs,ni,outputs,no,320,9,&active));
+   assert(!api->process(sw,inputs,ni,outputs,no,321,1,&active));
+   assert(!api->process(sw,inputs,ni-1,outputs,no,320,1,&active));
+   assert(!api->process(sw,inputs,ni,outputs,no-1,320,1,&active));
+   uint8_t bytes[RR_BLOCK_PLUGIN_MAX_STATE_BYTES];
+   rr_block_plugin_state_v1_t state={.bytes=bytes,.capacity=sizeof(bytes)};
+   assert(api->save_state(sw,&state));
+   assert(state.format_version==1 && state.length>0);
+   void *again=api->create(c->type_id,&config);
+   assert(again && api->load_state(again,&state));
+   state.format_version++;
+   assert(!api->load_state(again,&state));
+   state.format_version--;
+   api->destroy(again);
+   api->destroy(sw);
+}
+int main(int argc,char **argv) {
+   assert(argc==2);
+   rrpb_registry *registry=rrpb_registry_new(NULL);
+   assert(registry);
+   char *error=NULL;
+   assert(rrpb_registry_load(registry,argv[1],&error));
+   assert(!error);
+   const char *ids[]={"rr-core:audio/output-switch-1x8",
+                      "rr-core:audio/input-switch-8x1"};
+   for(unsigned i=0;i<2;i++) {
+      rrpb_lease *lease=rrpb_registry_acquire(registry,ids[i]);
+      assert(lease);
+      assert(rrpb_lease_runtime(lease)==NULL);
+      const rrpb_pcm_multiport_api_v1_t *api=rrpb_lease_multiport(lease);
+      assert(api && api->class_count==2);
+      for(unsigned k=0;k<2;k++)one(api,i,k==0 ? 16000u:48000u);
+      one(api,i,44100u);
+      rrpb_lease_release(lease);
+   }
+   rrpb_registry_free(registry);
+   puts("PASS: loadable PCM switches, 9 selections, inactive masks and state");
+   return 0;
+}
