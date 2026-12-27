@@ -40,4 +40,22 @@ typedef struct {
 int rrpb_registry_handoff(rrpb_registry *registry, rrpb_live_block *blocks,
                           size_t count, const rrpb_graph_barrier *barrier,
                           char **error);
+
+/* Stateless CV/control blocks (logic gates and A/B selectors) have no DSP
+ * history, but still need an atomic generation handoff: old function
+ * pointers cannot be invalidated while a graph callback evaluates them.
+ * All nodes passed here must be owned by the same graph barrier. */
+typedef struct {
+    const char *type_id;
+    rrpb_lease *lease;
+} rrpb_live_control;
+
+/* Returns swapped nodes, 0 if unchanged, -1 on validation or barrier
+ * failure. Neither pins nor connections are mutated. The host must
+ * defer reload while PTT is active and stop graph control callbacks in
+ * suspend(), then restart them in resume().
+ */
+int rrpb_control_handoff(rrpb_registry *registry,
+                         rrpb_live_control *nodes, size_t count,
+                         const rrpb_graph_barrier *barrier, char **error);
 #endif
