@@ -16,6 +16,10 @@ $(BUILD)/librrpb-core.so: core/loader.c include/rrpb/abi.h include/rrpb/loader.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS)
 $(BUILD)/rrpb-logic-$(GENERATION).so: blocks/logic/module.c include/rrpb/abi.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' $< -o $@
+$(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
+test: all $(BUILD)/smoke
+	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
 clean:
 	rm -rf $(BUILD)
-.PHONY: all clean
+.PHONY: all test clean
