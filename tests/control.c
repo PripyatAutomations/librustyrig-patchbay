@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: MIT */
+#include <rrpb/loader.h>
+#include <math.h>
+#include <glib.h>
+#include <stdio.h>
+
+static double run(const rrpb_control_api_v1 *api, const char *type,
+                  const double *inputs, uint32_t count) {
+    double out = -1;
+    g_assert_true(api->evaluate(type, inputs, count, &out));
+    g_assert_true(isfinite(out));
+    return out;
+}
+int main(int argc, char **argv) {
+    g_assert_cmpint(argc, ==, 3);
+    rrpb_registry *registry = rrpb_registry_new(NULL);
+    char *error = NULL;
+    g_assert_true(rrpb_registry_load(registry, argv[1], &error));
+    g_assert_true(rrpb_registry_load(registry, argv[2], &error));
+    rrpb_lease *logic = rrpb_registry_acquire(registry, "gate:AND");
+    rrpb_lease *routing = rrpb_registry_acquire(registry, "switch:ab");
+    g_assert_nonnull(logic); g_assert_nonnull(routing);
+    const rrpb_control_api_v1 *a = rrpb_lease_control(logic);
+    const rrpb_control_api_v1 *b = rrpb_lease_control(routing);
+    g_assert_nonnull(a); g_assert_nonnull(b);
+    g_assert_cmpuint(a->class_count, ==, 9);
+    g_assert_cmpuint(b->class_count, ==, 1);
+    const double high[] = {10, 10}, mix[] = {10, 0}, mid[] = {5};
+    g_assert_cmpfloat(run(a,"gate:AND",high,2), ==, 10);
+    g_assert_cmpfloat(run(a,"gate:AND",mix,2), ==, 0);
+    g_assert_cmpfloat(run(a,"gate:OR",mix,2), ==, 10);
+    g_assert_cmpfloat(run(a,"gate:XOR",mix,2), ==, 10);
+    g_assert_cmpfloat(run(a,"gate:NAND",high,2), ==, 0);
+    g_assert_cmpfloat(run(a,"gate:NOR",mix,2), ==, 0);
+    g_assert_cmpfloat(run(a,"gate:XNOR",high,2), ==, 10);
+    g_assert_cmpfloat(run(a,"gate:NOT",mid,1), ==, 5);
+    g_assert_cmpfloat(run(a,"gate:NOT",(double[]){0},1), ==, 10);
+    g_assert_cmpfloat(run(a,"gate:NOT",(double[]){10},1), ==, 0);
+    g_assert_cmpfloat(run(a,"true",NULL,0), ==, 10);
+    g_assert_cmpfloat(run(a,"false",NULL,0), ==, 0);
+    const double sw0[] = {2,9,0}, sw1[] = {2,9,10};
+    g_assert_cmpfloat(run(b,"switch:ab",sw0,3), ==, 2);
+    g_assert_cmpfloat(run(b,"switch:ab",sw1,3), ==, 9);
+    double out = 123;
+    g_assert_false(a->evaluate("gate:AND",mix,1,&out));
+    g_assert_false(b->evaluate("switch:ab",(double[]){2,9,NAN},3,&out));
+    g_assert_false(b->evaluate("switch:ab",(double[]){2,9,10},3,NULL));
+    g_assert_false(a->evaluate("gate:UNKNOWN",mix,2,&out));
+    g_assert_null(rrpb_lease_runtime(logic));
+    rrpb_lease_release(logic);rrpb_lease_release(routing);
+    rrpb_registry_free(registry);
+    puts("PASS: portable CV gates and A/B selector through generation-pinned ABI");
+    return 0;
+}
