@@ -112,6 +112,9 @@ static bool utility_process(void *instance,const float *in,float *out,
       }
       return true;
    case 'V':
+      /* The control input is the live threshold, including wired CV. */
+      if(isfinite(control) && control>=0.f && control<=1.f)
+         u->threshold=control;
       u->score=rr_speech_detector_process(&u->vad,in,count);
       memcpy(out,in,count*sizeof(*out));
       return true;
@@ -119,6 +122,10 @@ static bool utility_process(void *instance,const float *in,float *out,
       rr_audio_inline_gate_process(&u->gate,in,out,count,control);
       return true;
    case 'C':
+      /* Host passes the current level in dB; the comfort-noise detector
+       * itself always uses its explicit no-input (-1) gate mode. */
+      if(isfinite(control) && control>=-100.f && control<=-18.f)
+         u->level_db=control;
       rr_comfort_noise_set(&u->gate.noise,u->level_db,80.f);
       rr_audio_inline_gate_process(&u->gate,in,out,count,-1.f);
       return true;
@@ -136,6 +143,11 @@ static bool utility_set(void *instance,const char *name,double value) {
       u->bypass=value!=0.;
    else if(!strcmp(name,"threshold") && u->kind=='V' && value>=0. && value<=1.)
       u->threshold=(float)value;
+   else if(!strcmp(name,"threshold") && u->kind=='S' && value>=.05 && value<=1.) {
+      u->threshold=(float)value;
+      rr_audio_squelch_set(&u->gate.gate,u->threshold,
+                           fmaxf(.00001f,u->threshold-.2f));
+   }
    else if(!strcmp(name,"level_db") && u->kind=='C' && value>=-100. && value<=-18.)
       u->level_db=(float)value;
    else return false;
@@ -149,7 +161,7 @@ static bool utility_get(const void *instance,const char *name,double *out) {
    else if(!strcmp(name,"reduction_db") && u->kind=='F')*out=u->reduction_db;
    else if(!strcmp(name,"sensitivity") && u->kind=='F')*out=u->sensitivity;
    else if(!strcmp(name,"bypass") && u->kind=='F')*out=u->bypass;
-   else if(!strcmp(name,"threshold") && u->kind=='V')*out=u->threshold;
+   else if(!strcmp(name,"threshold") && (u->kind=='V' || u->kind=='S'))*out=u->threshold;
    else if(!strcmp(name,"level_db") && u->kind=='C')*out=u->level_db;
    else return false;
    return true;
