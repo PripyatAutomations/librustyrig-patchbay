@@ -6,6 +6,7 @@
 #include <rrpb/control.h>
 #include <rrpb/pcm.multiport.h>
 #include <rrpb/timer.h>
+#include <rrpb/meters.h>
 typedef struct rrpb_registry rrpb_registry;
 typedef struct rrpb_lease rrpb_lease;
 /* Stable, owned-by-caller copy of the latest available block metadata.
@@ -55,6 +56,7 @@ const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *lease);
 const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *lease);
 /* Timer transition API is generation-pinned by the same lease. */
 const rrpb_timer_api_v1 *rrpb_lease_timer(const rrpb_lease *lease);
+const rrpb_meter_api_v1 *rrpb_lease_meter(const rrpb_lease *lease);
 void rrpb_lease_release(rrpb_lease *lease);
 /* Unloads superseded generations with zero outstanding leases, only when
  * can_unload is true. Host must quiesce graph workers and callbacks first.
