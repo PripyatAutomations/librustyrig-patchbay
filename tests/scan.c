@@ -8,7 +8,7 @@ int main(int argc, char **argv) {
     rrpb_registry *r = rrpb_registry_new(NULL);
     unsigned rejected = 0;
     g_assert_nonnull(r);
-    g_assert_cmpuint(rrpb_registry_scan(r, path, &rejected), ==, 6);
+    g_assert_cmpuint(rrpb_registry_scan(r, path, &rejected), ==, 7);
     g_assert_cmpuint(rejected, ==, 0);
     for (unsigned i = 0; i < 2; i++) {
         rrpb_lease *a = rrpb_registry_acquire(r, "rr-core:audio/squelch");
@@ -17,18 +17,21 @@ int main(int argc, char **argv) {
         rrpb_lease *sw = rrpb_registry_acquire(r, "switch:ab");
         rrpb_lease *t = rrpb_registry_acquire(r, "timer:solar");
         rrpb_lease *f = rrpb_registry_acquire(r, "rr-core:filter/low-pass");
+        rrpb_lease *tone = rrpb_registry_acquire(r, "rr-core:dsp/tone-detector");
         g_assert_nonnull(a);
         g_assert_nonnull(d);
         g_assert_nonnull(l);
         g_assert_nonnull(sw);
         g_assert_nonnull(t);
         g_assert_nonnull(f);
+        g_assert_nonnull(tone);
         g_assert_nonnull(rrpb_lease_runtime(a));
         g_assert_nonnull(rrpb_lease_runtime(d));
         g_assert_null(rrpb_lease_runtime(l));
         g_assert_null(rrpb_lease_runtime(sw));
         g_assert_null(rrpb_lease_runtime(t));
         g_assert_nonnull(rrpb_lease_runtime(f));
+        g_assert_nonnull(rrpb_lease_runtime(tone));
         const rr_block_plugin_api_v1_t *runtime = rrpb_lease_runtime(a);
         rr_block_plugin_instance_v1_t config = { "scan.audio", 16000, 1 };
         void *instance = runtime->create("rr-core:audio/squelch", &config);
@@ -41,6 +44,7 @@ int main(int argc, char **argv) {
         rrpb_lease_release(a);rrpb_lease_release(d);
         rrpb_lease_release(l);rrpb_lease_release(sw);rrpb_lease_release(t);
         rrpb_lease_release(f);
+        rrpb_lease_release(tone);
     }
     rrpb_registry_free(r);
     g_free(path);
