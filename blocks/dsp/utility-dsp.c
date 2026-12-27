@@ -75,7 +75,8 @@ static const rr_block_plugin_class_v1_t classes[]={
 #endif
 #if RRPB_UTILITY_FAMILY != 2
    {"rr-core:audio/squelch","Squelch",gate_ports,3,16000,48000},
-   {"rr-core:audio/cng","Comfort Noise Generator",gate_ports,3,16000,48000}
+   {"rr-core:audio/cng","Comfort Noise Generator",gate_ports,3,16000,48000},
+   {"rr-core:audio/noise-gate","Noise Gate",gate_ports,3,16000,48000}
 #endif
 };
 
@@ -92,6 +93,7 @@ static void *utility_create(const char *type, const rr_block_plugin_instance_v1_
 #if RRPB_UTILITY_FAMILY != 2
    if(!strcmp(type,"rr-core:audio/squelch"))kind='S';
    else if(!strcmp(type,"rr-core:audio/cng"))kind='C';
+   else if(!strcmp(type,"rr-core:audio/noise-gate"))kind='G';
 #endif
    if(!kind)return NULL;
    rr_utility_plugin_t *u=calloc(1,sizeof(*u));
@@ -114,6 +116,10 @@ static void *utility_create(const char *type, const rr_block_plugin_instance_v1_
    rr_speech_detector_init(&u->vad,cfg->rate);
    rr_audio_autonotch_init(&u->notch);
    if(kind=='S')rr_audio_squelch_set(&u->gate.gate,.6f,.4f);
+   if(kind=='G') {
+      u->threshold=-36.f;
+      rr_audio_gate_set(&u->gate.gate,-36.f,-42.f,5.f,120.f,150.f);
+   }
    if(kind=='C') {
       u->gate.comfort_enabled=true;
       rr_audio_inline_gate_set_adaptive(&u->gate,false,15.f);
@@ -145,6 +151,7 @@ static bool utility_process(void *instance,const float *in,float *out,
       u->score=rr_speech_detector_process(&u->vad,in,count);
       memcpy(out,in,count*sizeof(*out));
       return true;
+   case 'G':
    case 'S':
       rr_audio_inline_gate_process(&u->gate,in,out,count,control);
       return true;
@@ -192,20 +199,26 @@ static bool utility_set(void *instance,const char *name,double value) {
       u->threshold=(float)value;
    else if(!strcmp(name,"level_db") && u->kind=='C' && value>=-100. && value<=-18.)
       u->level_db=(float)value;
+   else if(!strcmp(name,"gate_threshold_db") && u->kind=='G' &&
+           value>=-80. && value<=0.) {
+      u->threshold=(float)value;
+      rr_audio_gate_set(&u->gate.gate,u->threshold,u->threshold-6.f,
+                        5.f,120.f,150.f);
+   }
    else if(!strcmp(name,"squelch_threshold") && u->kind=='S' &&
            value>=.05 && value<=1.) {
       u->threshold=(float)value;
       rr_audio_squelch_set(&u->gate.gate,u->threshold,
                            fmaxf(.00001f,u->threshold-.2f));
-   } else if(!strcmp(name,"adaptive") && (u->kind=='S'||u->kind=='C') &&
+   } else if(!strcmp(name,"adaptive") && (u->kind=='G'||u->kind=='S'||u->kind=='C') &&
             (value==0. || value==1.)) {
       u->adaptive=value!=0.;
       rr_audio_inline_gate_set_adaptive(&u->gate,u->adaptive,u->offset_db);
-   } else if(!strcmp(name,"offset_db") && (u->kind=='S'||u->kind=='C') &&
+   } else if(!strcmp(name,"offset_db") && (u->kind=='G'||u->kind=='S'||u->kind=='C') &&
               value>=3. && value<=36.) {
       u->offset_db=(float)value;
       rr_audio_inline_gate_set_adaptive(&u->gate,u->adaptive,u->offset_db);
-   } else if(!strcmp(name,"comfort") && (u->kind=='S'||u->kind=='C') &&
+   } else if(!strcmp(name,"comfort") && (u->kind=='G'||u->kind=='S'||u->kind=='C') &&
               (value==0. || value==1.)) {
       u->comfort=value!=0.;
       u->gate.comfort_enabled=u->comfort;
@@ -245,9 +258,10 @@ static bool utility_get(const void *instance,const char *name,double *out) {
    else if(!strcmp(name,"threshold") && u->kind=='V')*out=u->threshold;
    else if(!strcmp(name,"level_db") && u->kind=='C')*out=u->level_db;
    else if(!strcmp(name,"squelch_threshold") && u->kind=='S')*out=u->threshold;
-   else if(!strcmp(name,"adaptive") && (u->kind=='S'||u->kind=='C'))*out=u->adaptive;
-   else if(!strcmp(name,"offset_db") && (u->kind=='S'||u->kind=='C'))*out=u->offset_db;
-   else if(!strcmp(name,"comfort") && (u->kind=='S'||u->kind=='C'))*out=u->comfort;
+   else if(!strcmp(name,"gate_threshold_db") && u->kind=='G')*out=u->threshold;
+   else if(!strcmp(name,"adaptive") && (u->kind=='G'||u->kind=='S'||u->kind=='C'))*out=u->adaptive;
+   else if(!strcmp(name,"offset_db") && (u->kind=='G'||u->kind=='S'||u->kind=='C'))*out=u->offset_db;
+   else if(!strcmp(name,"comfort") && (u->kind=='G'||u->kind=='S'||u->kind=='C'))*out=u->comfort;
    else return false;
    return true;
 }
@@ -330,7 +344,8 @@ static const rrpb_block_descriptor rrpb_dsp_classes[] = {
 #endif
 #if RRPB_UTILITY_FAMILY != 2
     { "rr-core:audio/squelch", "Squelch", "Audio", 1 },
-    { "rr-core:audio/cng", "Comfort Noise Generator", "Audio", 1 }
+    { "rr-core:audio/cng", "Comfort Noise Generator", "Audio", 1 },
+    { "rr-core:audio/noise-gate", "Noise Gate", "Audio", 1 }
 #endif
 };
 static const rrpb_module_descriptor rrpb_dsp_descriptor = {
