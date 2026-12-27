@@ -26,6 +26,14 @@ unsigned rrpb_registry_scan(rrpb_registry *registry, const char *directory,
  * The lease pins its library and all descriptor/function pointers.
  */
 rrpb_lease *rrpb_registry_acquire(rrpb_registry *registry, const char *type_id);
+/* Pin one exact module generation for host-controlled migration/rollback.
+ * Returns NULL when that generation does not provide the requested type.
+ * Generation 0 is invalid; use rrpb_registry_acquire() for the newest.
+ * Leases must outlive every instance and callback using that generation.
+ */
+rrpb_lease *rrpb_registry_acquire_generation(rrpb_registry *registry,
+                                            const char *type_id,
+                                            uint64_t generation_id);
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *lease);
 const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *lease);
 /* NULL for descriptor-only modules. Non-NULL processor callbacks are
