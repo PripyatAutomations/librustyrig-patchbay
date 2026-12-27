@@ -22,14 +22,14 @@ $(BUILD):
 # Export the canonical module directory through pkg-config so clients,
 # servers and cross-compilers never guess the Debian multiarch path.
 $(BUILD)/rrpb-core.pc: Makefile | $(BUILD)
-	@printf '%s\\n' \\
-		'prefix=$(PREFIX)' \\
-		'libdir=$(LIBDIR)' \\
-		'includedir=$(PREFIX)/include' \\
-		'module_dir=$(MODULE_DIR)' \\
-		'' 'Name: rrpb-core' 'Description: RustyRig patchbay module runtime' \\
-		'Version: 0.1.0' 'Requires.private: gmodule-2.0' \\
-		'Libs: -L$${libdir} -lrrpb-core' \\
+	@printf '%s\n' \
+		'prefix=$(PREFIX)' \
+		'libdir=$(LIBDIR)' \
+		'includedir=$(PREFIX)/include' \
+		'module_dir=$(MODULE_DIR)' \
+		'' 'Name: rrpb-core' 'Description: RustyRig patchbay module runtime' \
+		'Version: 0.1.0' 'Requires.private: gmodule-2.0' \
+		'Libs: -L$${libdir} -lrrpb-core' \
 		'Cflags: -I$${includedir}' > $@
 $(BUILD)/librrpb-core.so: core/loader.c core/instance.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/instance.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/instance.c -o $@ $(PKG_LIBS)
