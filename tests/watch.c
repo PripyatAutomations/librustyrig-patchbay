@@ -2,6 +2,8 @@
 #include <rrpb/watch.h>
 #include <glib.h>
 #include <gio/gio.h>
+#include <gmodule.h>
+#include <glib/gstdio.h>
 #include <stdio.h>
 
 typedef struct { GMainLoop *loop; unsigned loaded, rejected; bool timed_out; } state;
