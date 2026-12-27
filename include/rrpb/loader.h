@@ -2,6 +2,7 @@
 #ifndef RRPB_LOADER_H
 #define RRPB_LOADER_H
 #include <rrpb/abi.h>
+#include <rrpb/block.runtime.h>
 typedef struct rrpb_registry rrpb_registry;
 typedef struct rrpb_lease rrpb_lease;
 rrpb_registry *rrpb_registry_new(const rrpb_host_api *host);
@@ -27,6 +28,10 @@ unsigned rrpb_registry_scan(rrpb_registry *registry, const char *directory,
 rrpb_lease *rrpb_registry_acquire(rrpb_registry *registry, const char *type_id);
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *lease);
 const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *lease);
+/* NULL for descriptor-only modules. Non-NULL processor callbacks are
+ * validated against the stable block IDs during registration and remain
+ * callable only while this generation's lease is held. */
+const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *lease);
 void rrpb_lease_release(rrpb_lease *lease);
 /* Unloads superseded generations with zero outstanding leases, only when
  * can_unload is true. Host must quiesce graph workers and callbacks first.
