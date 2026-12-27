@@ -38,7 +38,7 @@ static void on_discovered(unsigned loaded, unsigned rejected, void *arg) {
     char *error = NULL;
     f->transferred = rrpb_registry_handoff(
         f->registry, &f->block, 1, &f->barrier, &error);
-    g_assert_no_error(error);
+    g_assert_null(error);
     g_assert_cmpint(f->transferred, ==, 1);
     g_main_loop_quit(f->loop);
 }
