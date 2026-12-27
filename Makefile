@@ -99,7 +99,7 @@ $(BUILD)/rrpb-dsp-$(GENERATION).so: blocks/dsp/utility-dsp.c blocks/shared/audio
 		-DRRPB_UTILITY_FAMILY=2 -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
 		blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
 $(BUILD)/switch-test: tests/switches.c include/rrpb/loader.h include/rrpb/pcm.multiport.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) tests/switches.c -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) tests/switches.c -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/test-utility-plugin: tests/utility_plugin.c include/rrpb/block.runtime.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS) -lm
 utility-dsp: $(BUILD)/rrpb-audio-$(GENERATION).so $(BUILD)/rrpb-dsp-$(GENERATION).so
