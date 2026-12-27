@@ -40,6 +40,19 @@ static void one(const rrpb_pcm_multiport_api_v1_t *api,unsigned klass,
    for(unsigned k=0;k<no;k++)for(unsigned j=0;j<320;j++)
       assert(sink[k][j]==0.f);
    inputs[src]=source[src];
+   /* Host may allocate scratch only for the chosen outlet. Inactive
+    * sockets are absent, not claimed live merely because they are zero. */
+   if(klass==0) {
+      float *sparse[8]={0};
+      sparse[2]=sink[2];
+      assert(api->process(sw,inputs,ni,sparse,no,320,3,&active));
+      assert(active==(UINT32_C(1)<<2));
+      assert(sink[2][0]==source[0][0]);
+      sparse[2]=NULL;
+      assert(!api->process(sw,inputs,ni,sparse,no,320,3,&active));
+      assert(api->process(sw,inputs,ni,sparse,no,320,0,&active));
+      assert(active==0);
+   }
    assert(!api->process(sw,inputs,ni,outputs,no,320,9,&active));
    assert(!api->process(sw,inputs,ni,outputs,no,321,1,&active));
    assert(!api->process(sw,inputs,ni-1,outputs,no,320,1,&active));
