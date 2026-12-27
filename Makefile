@@ -20,8 +20,8 @@ MODULE_TARGETS = $(foreach m,$(MODULES),$(BUILD)/rrpb-$(m)-$(GENERATION).so)
 all: $(CORE_TARGETS) $(MODULE_TARGETS)
 $(BUILD):
 	mkdir -p $(BUILD)
-$(BUILD)/librrpb-core.so: core/loader.c core/handoff.c core/watch.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/handoff.h include/rrpb/watch.h include/rrpb/block.runtime.h | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/handoff.c core/watch.c -o $@ $(PKG_LIBS)
+$(BUILD)/librrpb-core.so: core/loader.c core/handoff.c core/control.handoff.c core/watch.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/handoff.h include/rrpb/watch.h include/rrpb/block.runtime.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/handoff.c core/control.handoff.c core/watch.c -o $@ $(PKG_LIBS)
 $(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
 	ln -sfn librrpb-core.so $(BUILD)/librrpb-core.so.1
 $(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h include/rrpb/control.h | $(BUILD)
@@ -34,6 +34,11 @@ $(BUILD)/scan: tests/scan.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/handoff: tests/handoff.c include/rrpb/handoff.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
+$(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so: blocks/logic/module.c include/rrpb/abi.h include/rrpb/control.h
+	mkdir -p $(BUILD)/next
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(NEXT_GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/logic/module.c -o $@ -lm
+$(BUILD)/control-handoff: tests/control_handoff.c include/rrpb/handoff.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so: blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c include/rrpb/abi.h
 	mkdir -p $(BUILD)/next
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared -DRRPB_UTILITY_FAMILY=1 -DRRPB_GENERATION=$(NEXT_GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
@@ -41,8 +46,9 @@ $(BUILD)/live-reload: tests/live_reload.c include/rrpb/watch.h include/rrpb/hand
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/watch-test: tests/watch.c include/rrpb/watch.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
-test: all $(BUILD)/smoke $(BUILD)/control-test $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin
+test: all $(BUILD)/smoke $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin
 	./$(BUILD)/control-test ./$(BUILD)/rrpb-logic-$(GENERATION).so ./$(BUILD)/rrpb-routing-$(GENERATION).so
+	./$(BUILD)/control-handoff ./$(BUILD)/rrpb-logic-$(GENERATION).so ./$(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so
 	./$(BUILD)/scan $(BUILD)
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-audio-$(GENERATION).so rr-core:audio/squelch rrpb.audio
