@@ -80,6 +80,9 @@ int rrpb_registry_handoff(rrpb_registry *registry, rrpb_live_block *blocks,
     items = g_new0(rrpb_prepared, count);
     for (size_t i = 0; i < count; i++) {
         rrpb_live_block *live = &blocks[i];
+        /* Fixed-size host slot tables may contain inactive entries. */
+        if (!live->lease && !live->instance && !live->type_id)
+            continue;
         if (!live->lease || !live->instance || !live->type_id ||
             !live->config.instance_id) {
             failure = "Graph has an invalid live module instance";
