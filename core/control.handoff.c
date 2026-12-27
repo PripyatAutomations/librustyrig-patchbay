@@ -17,6 +17,21 @@ static bool pins_match(const rrpb_control_class_v1 *a,
         if (strcmp(a->input_ports[i],b->input_ports[i])) return false;
     return true;
 }
+/* A candidate replaces an entire module generation, not merely the
+ * representative class a host happened to lease. Validate ALL control
+ * class IDs and ports, including NOT and dynamically sized gate families,
+ * before any callback is suspended or old code is released. */
+static bool schema_match(const rrpb_control_api_v1 *old,
+                         const rrpb_control_api_v1 *next) {
+    if (!old || !next || old->class_count != next->class_count)
+        return false;
+    for (uint32_t i=0; i<old->class_count; i++) {
+        const rrpb_control_class_v1 *a=&old->classes[i];
+        const rrpb_control_class_v1 *b=class_for(next,a->type_id);
+        if (!pins_match(a,b)) return false;
+    }
+    return true;
+}
 int rrpb_control_handoff(rrpb_registry *registry,
                          rrpb_live_control *nodes, size_t count,
                          const rrpb_graph_barrier *barrier, char **error) {
@@ -46,6 +61,8 @@ int rrpb_control_handoff(rrpb_registry *registry,
             continue;
         }
         if(strcmp(old->module_id,next->module_id) ||
+           !schema_match(rrpb_lease_control(n->lease),
+                         rrpb_lease_control(candidate)) ||
            !pins_match(class_for(rrpb_lease_control(n->lease),n->type_id),
                        class_for(rrpb_lease_control(candidate),n->type_id))) {
             rrpb_lease_release(candidate);
