@@ -70,10 +70,19 @@ module are hidden to avoid collisions with the legacy librustyrig runtime.
 Host-owned graph wiring and identity remain distinct from the module-owned
 runtime state. The client has an initial VAD integration; other processors
 continue to use their legacy runtime until behavior parity is proven.
-The logic control provider now implements 2–32-input Boolean reductions
-(including XOR/XNOR parity) to match existing saved control graphs; this
-does **not** switch active client/server logic evaluation over to the module
-until the host's graph barrier and lease-backed instance integration is done.
+The logic control provider implements 2–32-input Boolean reductions
+(including XOR/XNOR parity) to match existing saved control graphs. The
+client's published control graph now calls the generation-leased logic module
+when its installed SDK and executable provider are available; scalar and
+sampled CV paths use the same module evaluator, and missing/invalid wires
+still fail closed. Its lease is intentionally retained for the process lifetime,
+not hot-swapped while any graph callback can reference it.
+
+**Migration remaining:** The legacy evaluator is still used without an installed
+module, including platforms without the SDK. Remote/server graph execution,
+controls/indicators, timer scheduling, generators, transports and other DSP
+families still require module-backed integration. Quiesced reload and old
+generation retirement are not yet enabled in the client.
 
 ## Next migration steps
 
