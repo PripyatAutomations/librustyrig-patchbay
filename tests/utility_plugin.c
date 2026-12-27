@@ -275,6 +275,22 @@ int main(int argc,char **argv) {
       assert(api->load_state(fresh,&state));
       assert(api->process(fresh,in,out,320,.5f));
       for(size_t k=0;k<320;k++) assert(isfinite(out[k]));
+      /* A single 20 ms 48 kHz frame must be accepted as one callback.
+       * A 20 ms 44.1 kHz frame has exactly 882 samples. */
+      for(unsigned ri=0;ri<2;ri++) {
+         const unsigned rate=ri?48000u:44100u;
+         rr_block_plugin_instance_v1_t hq_cfg={"test.utility.hq",rate,1};
+         void *hq=api->create(klass->type_id,&hq_cfg);
+         assert(hq);
+         float audio_in[961]={0},audio_out[961]={0};
+         const unsigned frames=rate/50u;
+         for(unsigned k=0;k<frames;k++)
+            audio_in[k]=.1f*sinf((float)k*.05f);
+         assert(api->process(hq,audio_in,audio_out,frames,.5f));
+         for(unsigned k=0;k<frames;k++)assert(isfinite(audio_out[k]));
+         assert(!api->process(hq,audio_in,audio_out,961,.5f));
+         api->destroy(hq);
+      }
       api->destroy(old);api->destroy(fresh);
       if (!strcmp(klass->type_id,"rr-core:dsp/beep-buster")) {
          assert(klass->rate_min==16000 && klass->rate_max==48000);
