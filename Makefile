@@ -48,7 +48,7 @@ $(BUILD)/live-reload: tests/live_reload.c include/rrpb/watch.h include/rrpb/hand
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/watch-test: tests/watch.c include/rrpb/watch.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
-test: all $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test
+test: all $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
 	./$(BUILD)/control-cli $(abspath $(BUILD)) 10 9
 	./$(BUILD)/control-test ./$(BUILD)/rrpb-logic-$(GENERATION).so ./$(BUILD)/rrpb-routing-$(GENERATION).so
 	./$(BUILD)/control-handoff ./$(BUILD)/rrpb-logic-$(GENERATION).so ./$(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so
@@ -60,6 +60,7 @@ test: all $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/con
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-detectors-$(GENERATION).so 1
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-switches-$(GENERATION).so rr-core:audio/output-switch-1x8 rrpb.switches
 	./$(BUILD)/switch-test ./$(BUILD)/rrpb-switches-$(GENERATION).so
+	./$(BUILD)/multiport-handoff ./$(BUILD)/rrpb-switches-$(GENERATION).so ./$(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-filters-$(GENERATION).so rr-core:filter/low-pass rrpb.filters
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 4
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
@@ -98,6 +99,11 @@ $(BUILD)/rrpb-dsp-$(GENERATION).so: blocks/dsp/utility-dsp.c blocks/shared/audio
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared \
 		-DRRPB_UTILITY_FAMILY=2 -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
 		blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
+$(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so: blocks/switches/module.c include/rrpb/pcm.multiport.h
+	mkdir -p $(BUILD)/next
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared -DRRPB_GENERATION=$(NEXT_GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/switches/module.c -o $@ -lm
+$(BUILD)/multiport-handoff: tests/multiport_handoff.c include/rrpb/handoff.h include/rrpb/pcm.multiport.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) tests/multiport_handoff.c -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/switch-test: tests/switches.c include/rrpb/loader.h include/rrpb/pcm.multiport.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) tests/switches.c -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/test-utility-plugin: tests/utility_plugin.c include/rrpb/block.runtime.h | $(BUILD)
