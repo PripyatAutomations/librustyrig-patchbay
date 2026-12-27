@@ -40,7 +40,7 @@ $(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h | $(BUILD
 $(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/watch-test: tests/watch.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/instance-test: tests/instance.c include/rrpb/instance.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/test-generations/rrpb-audio-2026122701.so: blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c include/rrpb/block.runtime.h | $(BUILD)
