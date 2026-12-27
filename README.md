@@ -225,3 +225,16 @@ control source snapshots and clock subscriptions with the host. The GTK UI is
 not a module dependency. No client/server restart is needed to adopt a new
 compatible generation once the owning graph implements the callback barrier.
 Server execution and all-OS packaging parity are still to be validated.
+
+### Native A/B switches (generation-managed)
+
+The `rrpb.switches` module now owns the previously inline A/B In and
+A/B Out Schmitt selector, 5 ms sample-clock-aware crossfade and persisted
+fade state at 16, 44.1 and 48 kHz. Both use the existing PCM multiport
+entrypoint with class-specific normalized SELECT encoding (0..1000),
+not the 8-way switch's ordinal selector. The client retains graph IDs,
+control wires and fanout, but runs no builtin A/B processor. Both classes
+are handed off with the same TX-inhibited, quiesced generation barrier as
+the 8-way switches. Missing or incompatible modules produce silent/invalid
+PCM rather than starting a builtin processor. The native runtime is
+headless and shared by GTK and the TUI.
