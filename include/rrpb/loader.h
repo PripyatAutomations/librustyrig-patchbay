@@ -3,6 +3,7 @@
 #define RRPB_LOADER_H
 #include <rrpb/abi.h>
 #include <rrpb/block.runtime.h>
+#include <rrpb/control.h>
 typedef struct rrpb_registry rrpb_registry;
 typedef struct rrpb_lease rrpb_lease;
 rrpb_registry *rrpb_registry_new(const rrpb_host_api *host);
@@ -32,6 +33,9 @@ const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *lease);
  * validated against the stable block IDs during registration and remain
  * callable only while this generation's lease is held. */
 const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *lease);
+/* Headless logic/routing operator API. Always access through a live lease;
+ * the module may be superseded but must not be unloaded while evaluated. */
+const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *lease);
 void rrpb_lease_release(rrpb_lease *lease);
 /* Unloads superseded generations with zero outstanding leases, only when
  * can_unload is true. Host must quiesce graph workers and callbacks first.
