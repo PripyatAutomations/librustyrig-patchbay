@@ -12,7 +12,7 @@ jobs:
       - name: Build and smoke test
         run: make -j2 test
       - name: Build Debian packages
-        run: make deb
+        run: DEB_BUILD_PROFILES=pkg.rrpb.bootstrap-only make deb
       - name: Verify split packages
         run: |
           dpkg-deb --field ../librustyrig-patchbay-core_*.deb Package
