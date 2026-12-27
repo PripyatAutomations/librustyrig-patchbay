@@ -78,9 +78,12 @@ int main(int argc,char **argv) {
          legacy.level_db=-48.f;
          legacy.reduction_db=30.f;
          legacy.sensitivity=5.f;
-         rr_audio_inline_gate_init(&legacy.gate,16000,1,99u);
-         rr_speech_detector_init(&legacy.vad,16000);
-         rr_audio_autonotch_init(&legacy.notch);
+         /* This is a serialized ABI fixture, not an executable old
+          * processor. The test binary must not link hidden DSP symbols
+          * owned exclusively by the installed module. */
+         legacy.gate.comfort_enabled=legacy.kind=='C';
+         legacy.gate.comfort_adaptive=legacy.kind!='C';
+         legacy.gate.comfort_below_db=15.f;
          rr_block_plugin_state_v1_t oldstate={
             .format_version=1,.length=sizeof(legacy),
             .capacity=sizeof(legacy),.bytes=(uint8_t *)&legacy
