@@ -25,7 +25,8 @@ typedef struct {
    char kind; /* F Beep Buster, V speech, S squelch, C comfort noise */
    uint32_t rate;
    float threshold, level_db, reduction_db, sensitivity, score;
-   bool bypass;
+   bool bypass, adaptive, comfort;
+   float offset_db;
    rr_audio_inline_gate_t gate;
    rr_speech_detector_t vad;
    rr_audio_autonotch_t notch;
@@ -87,6 +88,9 @@ static void *utility_create(const char *type, const rr_block_plugin_instance_v1_
    u->level_db=-48.f;
    u->reduction_db=30.f;
    u->sensitivity=5.f;
+   u->adaptive=kind!='C';
+   u->comfort=kind=='C';
+   u->offset_db=15.f;
    /* Each independently placed CNG/gate instance gets its own stable
     * random sequence. The old global seed correlated two parallel blocks. */
    uint32_t seed=UINT32_C(2166136261);
@@ -144,7 +148,24 @@ static bool utility_set(void *instance,const char *name,double value) {
       u->threshold=(float)value;
    else if(!strcmp(name,"level_db") && u->kind=='C' && value>=-100. && value<=-18.)
       u->level_db=(float)value;
-   else return false;
+   else if(!strcmp(name,"squelch_threshold") && u->kind=='S' &&
+           value>=.05 && value<=1.) {
+      u->threshold=(float)value;
+      rr_audio_squelch_set(&u->gate.gate,u->threshold,
+                           fmaxf(.00001f,u->threshold-.2f));
+   } else if(!strcmp(name,"adaptive") && (u->kind=='S'||u->kind=='C') &&
+            (value==0. || value==1.)) {
+      u->adaptive=value!=0.;
+      rr_audio_inline_gate_set_adaptive(&u->gate,u->adaptive,u->offset_db);
+   } else if(!strcmp(name,"offset_db") && (u->kind=='S'||u->kind=='C') &&
+              value>=3. && value<=36.) {
+      u->offset_db=(float)value;
+      rr_audio_inline_gate_set_adaptive(&u->gate,u->adaptive,u->offset_db);
+   } else if(!strcmp(name,"comfort") && (u->kind=='S'||u->kind=='C') &&
+              (value==0. || value==1.)) {
+      u->comfort=value!=0.;
+      u->gate.comfort_enabled=u->comfort;
+   } else return false;
    return true;
 }
 static bool utility_get(const void *instance,const char *name,double *out) {
@@ -157,6 +178,10 @@ static bool utility_get(const void *instance,const char *name,double *out) {
    else if(!strcmp(name,"bypass") && u->kind=='F')*out=u->bypass;
    else if(!strcmp(name,"threshold") && u->kind=='V')*out=u->threshold;
    else if(!strcmp(name,"level_db") && u->kind=='C')*out=u->level_db;
+   else if(!strcmp(name,"squelch_threshold") && u->kind=='S')*out=u->threshold;
+   else if(!strcmp(name,"adaptive") && (u->kind=='S'||u->kind=='C'))*out=u->adaptive;
+   else if(!strcmp(name,"offset_db") && (u->kind=='S'||u->kind=='C'))*out=u->offset_db;
+   else if(!strcmp(name,"comfort") && (u->kind=='S'||u->kind=='C'))*out=u->comfort;
    else return false;
    return true;
 }
