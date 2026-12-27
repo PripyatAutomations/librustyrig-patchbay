@@ -67,14 +67,14 @@ Description: RustyRig native multi-output and multi-input PCM switches
 
 Package: librustyrig-patchbay-detectors
 Architecture: any
-Build-Profiles: <!pkg.rrpb.bootstrap-only !pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only !pkg.rrpb.filters-only>
+Build-Profiles: <!pkg.rrpb.switches-only !pkg.rrpb.bootstrap-only !pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only !pkg.rrpb.filters-only>
 Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), ${shlibs:Depends}, ${misc:Depends}
 Description: RustyRig native patchbay tone detector module
  Loadable rate-aware narrow tone detector with PCM passthrough and COS telemetry.
 
 Package: librustyrig-patchbay-filters
 Architecture: any
-Build-Profiles: <!pkg.rrpb.bootstrap-only !pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only>
+Build-Profiles: <!pkg.rrpb.switches-only !pkg.rrpb.detectors-only !pkg.rrpb.bootstrap-only !pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only>
 Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), ${shlibs:Depends}, ${misc:Depends}
 Description: RustyRig native patchbay filter blocks
  Low-pass, band-pass and high-pass filters with parameterized Q and frequency.
