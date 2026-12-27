@@ -151,6 +151,38 @@ int main(int argc,char **argv) {
          assert(!api->set_number(old,"carrier_tail_ms",NAN));
          assert(api->set_number(old,"bypass",1.));
       }
+      if (!strcmp(klass->type_id,"rr-core:dsp/tone-detector")) {
+         /* The detector is native at every clock. Its process() returns
+          * successful PCM handling even when DETECT is false. */
+         for(unsigned ri=0;ri<3;ri++) {
+            const unsigned rate=(unsigned[]){16000,44100,48000}[ri];
+            rr_block_plugin_instance_v1_t tone_cfg={"test.tone",rate,1};
+            void *tone=api->create(klass->type_id,&tone_cfg);
+            assert(tone);
+            assert(api->set_number(tone,"frequency_hz",1000.));
+            assert(api->set_number(tone,"tolerance_hz",60.));
+            assert(api->set_number(tone,"minimum_dbfs",-50.));
+            assert(api->set_number(tone,"minimum_purity",.25));
+            float pcm_in[320],pcm_out[320];
+            double detected=0.,valid=0.,found_hz=0.;
+            for(unsigned b=0;b<35;b++) {
+               for(unsigned k=0;k<320;k++)
+                  pcm_in[k]=.3f*sinf((float)(6.283185307179586*1000.*
+                                           (double)(b*320u+k)/rate));
+               assert(api->process(tone,pcm_in,pcm_out,320,0.f));
+               for(unsigned k=0;k<320;k++)
+                  assert(fabsf(pcm_in[k]-pcm_out[k])<1e-6f);
+            }
+            assert(api->get_number(tone,"valid",&valid) && valid);
+            assert(api->get_number(tone,"detected",&detected) && detected);
+            assert(api->get_number(tone,"detected_hz",&found_hz));
+            assert(fabs(found_hz-1000.)<40.);
+            assert(api->set_number(tone,"reset",1.));
+            assert(api->get_number(tone,"valid",&valid) && !valid);
+            assert(!api->set_number(tone,"tolerance_hz",800.));
+            api->destroy(tone);
+         }
+      }
       float in[320]={0},out[320]={0};
       for(size_t k=0;k<320;k++) in[k]=.1f*sinf((float)k*.05f);
       assert(api->process(old,in,out,320,.5f));
