@@ -8,9 +8,13 @@ pinning, plus logic, routing and timer *descriptor* modules. Executable
 Squelch/CNG and Beep Buster/Speech Detector modules now compile entirely
 from patchbay-owned C DSP sources and headers, without requiring librustyrig.
 They expose the existing processor ABI and can process audio independently.
-The client can activate the native Speech Detector where the SDK is
-installed. Other graph blocks still use their existing execution paths until
-host-owned state, control pins and safe reload semantics are migrated.
+On SDK-enabled client builds, logic gates, Speech Detector, Squelch,
+CNG, and native low/band/high-pass filters now execute through leased
+module generations rather than legacy DSP/control callbacks. Missing
+providers fail closed (audio blocks silence their output; detectors mark
+the control state invalid), and logic/DSP reloads defer while TX is active.
+Other graph blocks still use their existing execution paths until host-owned
+state, control pins and safe reload semantics are migrated.
 rrpk can fetch and package this repository without recompiling librustyrig.
 
 ## Build locally
@@ -55,7 +59,10 @@ Current binary packages are
 Use Debian profiles `pkg.rrpb.<component>-only` for targeted binary builds.
 Audio and DSP packages own their processing code and do not depend on
 librustyrig libraries; all eight binary packages come from this repo.
-Controls, meters, generators and transports remain to be extracted. The filters module currently has executable low/band/high-pass processor classes, but the host must still activate them.
+Controls, meters, generators and transports remain to be extracted.
+The client activates low/band/high-pass filters through the installed filters
+module; older built-in code remains for SDKless builds until platform
+packaging and runtime parity are complete.
 Generic wires and graph connections stay shared in the host graph engine.
 GStreamer execution remains exclusively in fwdsp; basic native DSP
 processing is part of these standalone block modules.
@@ -78,11 +85,11 @@ sampled CV paths use the same module evaluator, and missing/invalid wires
 still fail closed. Its lease is intentionally retained for the process lifetime,
 not hot-swapped while any graph callback can reference it.
 
-**Migration remaining:** The legacy evaluator is still used without an installed
-module, including platforms without the SDK. Remote/server graph execution,
-controls/indicators, timer scheduling, generators, transports and other DSP
-families still require module-backed integration. Quiesced reload and old
-generation retirement are not yet enabled in the client.
+**Migration remaining:** SDKless platforms still use legacy evaluation.
+Remote/server graph execution, controls/indicators, timer scheduling, generators,
+transports and additional DSP families still require module-backed integration.
+The client now supports a quiesced logic-module handoff and retires unleased
+generations; this does not yet constitute full client/server block modularity.
 
 ## Next migration steps
 
