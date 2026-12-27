@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: MIT */
+#include <rrpb/loader.h>
+#include <glib.h>
+#include <stdio.h>
+int main(int argc, char **argv) {
+    if (argc != 2) return 2;
+    char *path = g_canonicalize_filename(argv[1], NULL);
+    rrpb_registry *r = rrpb_registry_new(NULL);
+    unsigned rejected = 0;
+    g_assert_nonnull(r);
+    g_assert_cmpuint(rrpb_registry_scan(r, path, &rejected), ==, 5);
+    g_assert_cmpuint(rejected, ==, 0);
+    for (unsigned i = 0; i < 2; i++) {
+        rrpb_lease *a = rrpb_registry_acquire(r, "rr-core:audio/squelch");
+        rrpb_lease *d = rrpb_registry_acquire(r, "rr-core:dsp/beep-buster");
+        rrpb_lease *l = rrpb_registry_acquire(r, "gate:AND");
+        rrpb_lease *sw = rrpb_registry_acquire(r, "switch:ab");
+        rrpb_lease *t = rrpb_registry_acquire(r, "timer:solar");
+        g_assert_nonnull(a);
+        g_assert_nonnull(d);
+        g_assert_nonnull(l);
+        g_assert_nonnull(sw);
+        g_assert_nonnull(t);
+        g_assert_cmpuint(rrpb_registry_scan(r, path, &rejected), ==, 0);
+        g_assert_cmpuint(rejected, ==, 0);
+        rrpb_lease_release(a);rrpb_lease_release(d);
+        rrpb_lease_release(l);rrpb_lease_release(sw);rrpb_lease_release(t);
+    }
+    rrpb_registry_free(r);
+    g_free(path);
+    puts("Patchbay module directory scan passed");
+    return 0;
+}
