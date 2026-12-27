@@ -51,6 +51,24 @@ int main(int argc, char **argv) {
     g_assert_cmpfloat(run(a,"gate:NOT",mid,1), ==, 5);
     g_assert_cmpfloat(run(a,"gate:NOT",(double[]){0},1), ==, 10);
     g_assert_cmpfloat(run(a,"gate:NOT",(double[]){10},1), ==, 0);
+    /* Saved host graphs can have up to 32 control inputs per gate.
+     * These must evaluate exactly like the standard two-input classes. */
+    const double three[] = {10., 10., 0.};
+    const double four[] = {10., 10., 0., 10.};
+    const double low_three[] = {0., 0., 0.};
+    double many[32] = {0.};
+    for(unsigned i=0;i<32;i++)many[i]=10.;
+    g_assert_cmpfloat(run(a,"gate:AND",three,3), ==, 0.);
+    g_assert_cmpfloat(run(a,"gate:OR",three,3), ==, 10.);
+    g_assert_cmpfloat(run(a,"gate:NAND",three,3), ==, 10.);
+    g_assert_cmpfloat(run(a,"gate:NOR",low_three,3), ==, 10.);
+    g_assert_cmpfloat(run(a,"gate:XOR",four,4), ==, 10.);
+    g_assert_cmpfloat(run(a,"gate:XNOR",four,4), ==, 0.);
+    g_assert_cmpfloat(run(a,"gate:AND",many,32), ==, 10.);
+    many[31]=0.;
+    g_assert_cmpfloat(run(a,"gate:AND",many,32), ==, 0.);
+    g_assert_cmpfloat(run(a,"gate:XOR",many,32), ==, 10.);
+
     g_assert_cmpfloat(run(a,"true",NULL,0), ==, 10);
     g_assert_cmpfloat(run(a,"false",NULL,0), ==, 0);
     const double sw0[] = {2,9,0}, sw1[] = {2,9,10};
@@ -58,6 +76,11 @@ int main(int argc, char **argv) {
     g_assert_cmpfloat(run(b,"switch:ab",sw1,3), ==, 9);
     double out = 123;
     g_assert_false(a->evaluate("gate:AND",mix,1,&out));
+    g_assert_false(a->evaluate("gate:AND",NULL,2,&out));
+    g_assert_false(a->evaluate("gate:OR",many,33,&out));
+    g_assert_false(a->evaluate("gate:NOT",mix,2,&out));
+    g_assert_false(a->evaluate("true",mix,2,&out));
+    g_assert_false(a->evaluate("gate:AND",(double[]){10.,INFINITY},2,&out));
     g_assert_false(b->evaluate("switch:ab",(double[]){2,9,NAN},3,&out));
     g_assert_false(b->evaluate("switch:ab",(double[]){2,9,10},3,NULL));
     g_assert_false(a->evaluate("gate:UNKNOWN",mix,2,&out));
