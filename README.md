@@ -59,11 +59,11 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
 ## Current Debian outputs and further split
 
 Current binary packages are
-`librustyrig-patchbay-{core,dev,logic,routing,timers,audio,dsp,filters,detectors,switches}`.
+`librustyrig-patchbay-{core,dev,logic,routing,timers,meters,audio,dsp,filters,detectors,switches}`.
 Use Debian profiles `pkg.rrpb.<component>-only` for targeted binary builds.
 Audio and DSP packages own their processing code and do not depend on
 librustyrig libraries; all ten binary packages come from this repo.
-Controls, meters, generators and transports remain to be extracted.
+Control widgets, host meter display state, generators and transports remain to be extracted; the voltage/PCM meter measurement provider is now standalone.
 The client activates low/band/high-pass filters through the installed filters
 module; older built-in code remains for SDKless builds until platform
 packaging and runtime parity are complete.
@@ -80,7 +80,7 @@ The old C structs may also remain for profile migration or diagnostics;
 their presence does not mean the native processor path is used.
 
 Not yet extracted into executable modules:
-- Client controls, indicators/meters, generators, host timer scheduling,
+- Client control widgets, meter presentation, generators, host timer scheduling,
   recorder and transport adapters. Tone Detector PCM/spectral state is in
   `rrpb.detectors`; 1->8 and 8->1 PCM selection is in `rrpb.switches`.
   Their host still owns CV, source clock conversion, graph wires and
@@ -193,3 +193,15 @@ wall-clock deadlines to daily/solar timers. The host remains responsible for
 calendar calculations, script events, scheduling, and preserving state during
 module handoff. **No client or server timer graph has been switched over yet.**
 `make test` includes the standalone timer runtime/registry regression.
+
+## Native meter module (prerelease)
+
+`rrpb.meters` provides stateless CV, float PCM and zero-copy interleaved signed
+16-bit PCM measurement with explicit invalid/disconnected results. A leased
+`rrpb_meter_api_v1` computes peak and RMS; GTK still owns seven-segment and LED
+presentation. The client's local PCM voltmeter feed now uses this provider when
+installed, retaining its existing host-side peak/decay compatibility behavior
+when unavailable. The meter module does not own graph subscriptions or PTT.
+Server meter integration, all indicator/control families, recorder and transport
+ownership remain separate work; do not mistake descriptor presence for runtime
+integration.
