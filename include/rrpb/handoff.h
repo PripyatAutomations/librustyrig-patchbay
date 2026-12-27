@@ -91,4 +91,16 @@ typedef struct {
 int rrpb_meter_handoff(rrpb_registry *registry, rrpb_live_meter *nodes,
                        size_t count, const rrpb_graph_barrier *barrier,
                        char **error);
+/* Generator identity and PCM connections stay host-owned. The generator
+ * instance and its frequency/phase/noise history move between generations
+ * under the same graph/PTT barrier used by DSP and multiport modules. */
+typedef struct {
+    const char *type_id;
+    uint32_t rate,channels,seed;
+    rrpb_lease *lease;
+    void *instance;
+} rrpb_live_generator;
+int rrpb_generator_handoff(rrpb_registry *registry,
+                           rrpb_live_generator *nodes,size_t count,
+                           const rrpb_graph_barrier *barrier,char **error);
 #endif
