@@ -17,6 +17,19 @@ int main(int argc, char **argv) {
     char *error = NULL;
     g_assert_true(rrpb_registry_load(registry, argv[1], &error));
     g_assert_true(rrpb_registry_load(registry, argv[2], &error));
+    rrpb_catalog_entry snapshot[10]={{0}};
+    g_assert_cmpuint(rrpb_registry_catalog(registry,NULL,0),==,10);
+    g_assert_cmpuint(rrpb_registry_catalog(registry,snapshot,10),==,10);
+    unsigned capabilities=0;
+    for(unsigned i=0;i<10;i++) {
+        g_assert_true(snapshot[i].type_id[0]!=0);
+        g_assert_true(snapshot[i].module_id[0]!=0);
+        g_assert_true(snapshot[i].generation!=0);
+        g_assert_true(snapshot[i].control_runtime);
+        g_assert_false(snapshot[i].pcm_runtime);
+        capabilities++;
+    }
+    g_assert_cmpuint(capabilities,==,10);
     rrpb_lease *logic = rrpb_registry_acquire(registry, "gate:AND");
     rrpb_lease *routing = rrpb_registry_acquire(registry, "switch:ab");
     g_assert_nonnull(logic); g_assert_nonnull(routing);
