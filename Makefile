@@ -11,9 +11,12 @@ DESTDIR ?=
 GENERATION ?= $(shell date -u +%Y%m%d)01
 REVISION ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 MODULE_DIR = $(LIBDIR)/rustyrig/patchbay
-MODULES = logic routing timers
+MODULES ?= logic routing timers
+BUILD_CORE ?= 1
+INSTALL_DEV ?= 1
+CORE_TARGETS = $(if $(filter 1,$(BUILD_CORE)),$(BUILD)/librrpb-core.so.1)
 MODULE_TARGETS = $(foreach m,$(MODULES),$(BUILD)/rrpb-$(m)-$(GENERATION).so)
-all: $(BUILD)/librrpb-core.so.1 $(MODULE_TARGETS)
+all: $(CORE_TARGETS) $(MODULE_TARGETS)
 $(BUILD):
 	mkdir -p $(BUILD)
 $(BUILD)/librrpb-core.so: core/loader.c include/rrpb/abi.h include/rrpb/loader.h | $(BUILD)
@@ -27,11 +30,18 @@ $(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 |
 test: all $(BUILD)/smoke
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
 install: all
-	install -d $(DESTDIR)$(LIBDIR) $(DESTDIR)$(MODULE_DIR) $(DESTDIR)$(PREFIX)/include/rrpb
+	install -d $(DESTDIR)$(LIBDIR) $(DESTDIR)$(MODULE_DIR)
+ifeq ($(BUILD_CORE),1)
 	install -m 0755 $(BUILD)/librrpb-core.so $(DESTDIR)$(LIBDIR)/librrpb-core.so.1
-	ln -sfn librrpb-core.so.1 $(DESTDIR)$(LIBDIR)/librrpb-core.so
+endif
+ifneq ($(strip $(MODULES)),)
 	install -m 0755 $(MODULE_TARGETS) $(DESTDIR)$(MODULE_DIR)/
+endif
+ifeq ($(INSTALL_DEV),1)
+	install -d $(DESTDIR)$(PREFIX)/include/rrpb
+	ln -sfn librrpb-core.so.1 $(DESTDIR)$(LIBDIR)/librrpb-core.so
 	install -m 0644 include/rrpb/*.h $(DESTDIR)$(PREFIX)/include/rrpb/
+endif
 deb:
 	dpkg-buildpackage -b -us -uc
 clean:
