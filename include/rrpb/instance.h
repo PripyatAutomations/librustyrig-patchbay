@@ -40,6 +40,16 @@ bool rrpb_instance_replace_quiesced(rrpb_instance *instance,
                                      rrpb_registry *registry,
                                      char **error);
 
+/* Live swap for host-owned instances whose processing and property access
+ * go exclusively through this wrapper. This closes the callback gate,
+ * drains in-flight work without blocking PCM threads, and invokes the
+ * quiesced migration. A failed migration resumes the original provider.
+ * The caller must still coordinate TX/PTT and externally owned callbacks.
+ * timeout_ms must be nonzero; failure leaves the old generation active.
+ */
+bool rrpb_instance_replace_live(rrpb_instance *instance,
+                                 rrpb_registry *registry,
+                                 unsigned timeout_ms, char **error);
 /* Caller must quiesce and drain all outstanding references first. */
 void rrpb_instance_destroy_quiesced(rrpb_instance *instance);
 #endif
