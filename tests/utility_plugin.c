@@ -1,11 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <rrpb/block.runtime.h>
+#include <rrpb/audio.processors.h>
 #include <gmodule.h>
 #include <assert.h>
 #include <stdlib.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+/* Layout of generation-1 audio/DSP instances, before the adaptive
+ * control-policy fields moved into the standalone module state. */
+typedef struct {
+   char kind;
+   uint32_t rate;
+   float threshold, level_db, reduction_db, sensitivity, score;
+   bool bypass;
+   rr_audio_inline_gate_t gate;
+   rr_speech_detector_t vad;
+   rr_audio_autonotch_t notch;
+} test_utility_state_v1_t;
 int main(int argc,char **argv) {
    assert((argc==2 || argc==3) && g_module_supported());
    unsigned expected=argc==3?(unsigned)atoi(argv[2]):4;
@@ -54,6 +66,28 @@ int main(int argc,char **argv) {
             assert(api->set_number(old,"level_db",-45.));
             assert(api->get_number(old,"level_db",&result) && result==-45.);
          }
+      }
+      if (!strcmp(api->provider_id,"rrpb:audio") ||
+          !strcmp(api->provider_id,"rrpb:dsp")) {
+         test_utility_state_v1_t legacy={0};
+         legacy.rate=16000;
+         legacy.kind=!strcmp(klass->type_id,"rr-core:audio/squelch") ? 'S' :
+                     !strcmp(klass->type_id,"rr-core:audio/cng") ? 'C' :
+                     !strcmp(klass->type_id,"rr-core:dsp/speech-detector") ? 'V' : 'F';
+         legacy.threshold=legacy.kind=='S' ? .6f : .5f;
+         legacy.level_db=-48.f;
+         legacy.reduction_db=30.f;
+         legacy.sensitivity=5.f;
+         rr_audio_inline_gate_init(&legacy.gate,16000,1,99u);
+         rr_speech_detector_init(&legacy.vad,16000);
+         rr_audio_autonotch_init(&legacy.notch);
+         rr_block_plugin_state_v1_t oldstate={
+            .format_version=1,.length=sizeof(legacy),
+            .capacity=sizeof(legacy),.bytes=(uint8_t *)&legacy
+         };
+         assert(api->load_state(fresh,&oldstate));
+         oldstate.length--;
+         assert(!api->load_state(fresh,&oldstate));
       }
       float in[320]={0},out[320]={0};
       for(size_t k=0;k<320;k++) in[k]=.1f*sinf((float)k*.05f);
