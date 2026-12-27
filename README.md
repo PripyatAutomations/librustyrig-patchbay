@@ -94,7 +94,11 @@ NAND, NOR, XNOR, TRUE and FALSE; the routing family implements A/B
 selection. Boolean gates return 0 or 10 V. **NOT is an analog inverter**
 (`10.0 - clamp(input, 0, 10)`), so 5 V stays 5 V.
 
-The reusable core loader validates ABI, class IDs, and port symbols. A
+The reusable core loader validates ABI, class IDs, and port symbols.
+`rrpb_registry_catalog()` returns **copied**, latest-generation metadata
+and PCM/control capability flags, so a GUI, TUI or headless management
+program can build the same block picker without holding pointers into a
+loaded module. The host remains free to draw its own UI. A
 caller must **hold a lease** while invoking an operator. New generations
 can be swapped through `rrpb_control_handoff()` after its host-owned
 quiescence/PTT barrier succeeds. This preserves graph pins and wires and
