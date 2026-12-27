@@ -54,7 +54,19 @@ static void one(const rrpb_pcm_multiport_api_v1_t *api,unsigned klass,
       assert(active==0);
    }
    assert(!api->process(sw,inputs,ni,outputs,no,320,9,&active));
-   assert(!api->process(sw,inputs,ni,outputs,no,321,1,&active));
+   assert(!api->process(sw,inputs,ni,outputs,no,961,1,&active));
+   /* Full 20 ms LQ/HQ callbacks, not just 320-frame 16k slices. */
+   const unsigned hq_frames=rate/50u;
+   float full_input[960]={0},full_output[960]={0};
+   for(unsigned k=0;k<hq_frames;k++)full_input[k]=.2f;
+   const float *full_inputs[8]={0};
+   float *full_outputs[8]={0};
+   for(unsigned k=0;k<ni;k++)full_inputs[k]=full_input;
+   for(unsigned k=0;k<no;k++)full_outputs[k]=full_output;
+   assert(api->process(sw,full_inputs,ni,full_outputs,no,hq_frames,1,&active));
+   assert(active==(klass==0?1u:1u));
+   for(unsigned k=0;k<hq_frames;k++)
+      assert(fabsf(full_output[k]-.2f)<.00001f);
    assert(!api->process(sw,inputs,ni-1,outputs,no,320,1,&active));
    assert(!api->process(sw,inputs,ni,outputs,no-1,320,1,&active));
    uint8_t bytes[RR_BLOCK_PLUGIN_MAX_STATE_BYTES];
