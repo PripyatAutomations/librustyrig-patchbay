@@ -7,6 +7,26 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+/* Original 16 kHz module layout. Keep this fixture independent of
+ * the enlarged current DSP struct, so old snapshots stay loadable. */
+typedef struct {
+   float window[320], hann[320], goertzel_coeff[61];
+   unsigned window_count;
+   unsigned candidate_bin, candidate_frames;
+   unsigned cadence_bursts, cadence_off_frames;
+   unsigned steady_windows, steady_misses;
+   unsigned hold_frames;
+   float hold_ms;
+   float frequency_hz, candidate_hz, steady_hz, blend;
+   float b0, b1, b2, a1, a2, z1, z2;
+   bool cw_enabled, carrier_enabled;
+   float cw_tail_ms, carrier_tail_ms;
+   float cw_detect_ms, carrier_detect_ms;
+   unsigned max_cw, max_carriers;
+   float sensitivity;
+   rr_audio_notch_track_t tracks[RR_AUDIO_AUTONOTCH_TRACKS];
+   unsigned active_count;
+} legacy_notch_t;
 /* Layout of generation-1 audio/DSP instances, before the adaptive
  * control-policy fields moved into the standalone module state. */
 typedef struct {
@@ -16,7 +36,7 @@ typedef struct {
    bool bypass;
    rr_audio_inline_gate_t gate;
    rr_speech_detector_t vad;
-   rr_audio_autonotch_t notch;
+   legacy_notch_t notch;
 } test_utility_state_v1_t;
 typedef struct {
    char kind;
@@ -26,8 +46,19 @@ typedef struct {
    float offset_db;
    rr_audio_inline_gate_t gate;
    rr_speech_detector_t vad;
-   rr_audio_autonotch_t notch;
+   legacy_notch_t notch;
 } test_utility_state_v2_t;
+typedef struct {
+   char kind;
+   uint32_t rate;
+   float threshold,level_db,reduction_db,sensitivity,score;
+   bool bypass,adaptive,comfort;
+   float offset_db;
+   rr_audio_inline_gate_t gate;
+   rr_speech_detector_t vad;
+   legacy_notch_t notch;
+   rr_audio_limiter_t limiter;
+} test_utility_state_v3_t;
 int main(int argc,char **argv) {
    assert((argc==2 || argc==3) && g_module_supported());
    unsigned expected=argc==3?(unsigned)atoi(argv[2]):4;
@@ -130,6 +161,36 @@ int main(int argc,char **argv) {
          assert(!api->set_number(old,"ceiling_db",2.));
       }
       if (!strcmp(klass->type_id,"rr-core:dsp/beep-buster")) {
+         /* A generation-3 snapshot with the old 320-sample detector
+          * must survive the v4 rate-aware state transition. */
+         test_utility_state_v3_t legacy_v3={0};
+         legacy_v3.kind='F';
+         legacy_v3.rate=16000;
+         legacy_v3.reduction_db=55.f;
+         legacy_v3.sensitivity=6.f;
+         legacy_v3.notch.cw_enabled=true;
+         legacy_v3.notch.carrier_enabled=true;
+         legacy_v3.notch.cw_tail_ms=7000.f;
+         legacy_v3.notch.carrier_tail_ms=30000.f;
+         legacy_v3.notch.cw_detect_ms=60.f;
+         legacy_v3.notch.carrier_detect_ms=400.f;
+         legacy_v3.notch.max_cw=4;
+         legacy_v3.notch.max_carriers=2;
+         legacy_v3.notch.sensitivity=6.f;
+         rr_block_plugin_state_v1_t previous={
+            .format_version=3,.length=sizeof(legacy_v3),
+            .capacity=sizeof(legacy_v3),.bytes=(uint8_t *)&legacy_v3
+         };
+         assert(api->load_state(fresh,&previous));
+         double preserved=0.;
+         assert(api->get_number(fresh,"sensitivity",&preserved));
+         assert(preserved==6.);
+         assert(api->get_number(fresh,"cw_tail_ms",&preserved));
+         assert(preserved==7000.);
+         previous.length--;
+         assert(!api->load_state(fresh,&previous));
+      }
+      if (!strcmp(klass->type_id,"rr-core:dsp/beep-buster")) {
          double value=0.;
          assert(api->set_number(old,"sensitivity",7.));
          assert(api->set_number(old,"reduction_db",60.));
@@ -195,6 +256,31 @@ int main(int argc,char **argv) {
       assert(api->process(fresh,in,out,320,.5f));
       for(size_t k=0;k<320;k++) assert(isfinite(out[k]));
       api->destroy(old);api->destroy(fresh);
+      if (!strcmp(klass->type_id,"rr-core:dsp/beep-buster")) {
+         assert(klass->rate_min==16000 && klass->rate_max==48000);
+         for(unsigned ri=0;ri<2;ri++) {
+            const unsigned rate=ri?48000u:44100u;
+            rr_block_plugin_instance_v1_t cfg={"test.beep.hq",rate,1};
+            void *hq=api->create(klass->type_id,&cfg);
+            assert(hq);
+            assert(api->set_number(hq,"reduction_db",60.));
+            assert(api->set_number(hq,"carrier_detect_ms",100.));
+            float input[320],output[320];
+            for(unsigned block=0;block<rate*2u/320u;block++) {
+               for(unsigned k=0;k<320;k++) {
+                  const double t=(double)(block*320u+k)/rate;
+                  input[k]=.25f*sinf((float)(6.283185307179586*1000.*t));
+               }
+               assert(api->process(hq,input,output,320,0.f));
+               for(unsigned k=0;k<320;k++)assert(isfinite(output[k]));
+            }
+            double count=0.,hz=0.;
+            assert(api->get_number(hq,"notch_count",&count));
+            assert(api->get_number(hq,"notch_hz",&hz));
+            assert(count>0. && fabs(hz-1000.)<40.);
+            api->destroy(hq);
+         }
+      }
    }
    assert(g_module_close(m));
    puts("PASS: four utility providers load, process and restore state");
