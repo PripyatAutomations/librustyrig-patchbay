@@ -82,7 +82,7 @@ test: all $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/con
 	./$(BUILD)/switch-test ./$(BUILD)/rrpb-switches-$(GENERATION).so
 	./$(BUILD)/multiport-handoff ./$(BUILD)/rrpb-switches-$(GENERATION).so ./$(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-filters-$(GENERATION).so rr-core:filter/low-pass rrpb.filters
-	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 4
+	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 5
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-filters-$(GENERATION).so 3
 	./$(BUILD)/handoff ./$(BUILD)/rrpb-audio-$(GENERATION).so ./$(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so
@@ -130,7 +130,7 @@ $(BUILD)/test-utility-plugin: tests/utility_plugin.c include/rrpb/block.runtime.
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS) -lm
 utility-dsp: $(BUILD)/rrpb-audio-$(GENERATION).so $(BUILD)/rrpb-dsp-$(GENERATION).so
 test-utility-dsp: utility-dsp $(BUILD)/test-utility-plugin
-	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 4
+	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 5
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
 deb:
 	dpkg-buildpackage -b -us -uc
