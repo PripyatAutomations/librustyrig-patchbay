@@ -3,8 +3,11 @@
 Independently packaged RustyRig patchbay core and block families.
 
 **Bootstrap status:** This currently provides a cross-platform GLib GModule
-loader, versioned module descriptor ABI, generation-aware discovery and lease
-pinning, and a logic-block *descriptor* module. It does **not** yet execute
+loader, versioned module descriptor ABI, generation-aware registry and lease
+pinning, plus logic, routing and timer *descriptor* modules. Debian packages
+are available for core, SDK, logic, routing, and timers. A real executable
+utility-DSP provider has also been copied under blocks/dsp/ and can be built
+separately after installing librustyrig-dev. It does **not** yet execute
 blocks, suspend graphs, migrate instances, monitor files, or integrate with
 rrclient/rrserver/rrpk. The old host implementation remains authoritative.
 
@@ -39,13 +42,24 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
   TX/PTT, validate and migrate state, then resume or roll back. This transaction
   is **not implemented** in the bootstrap loader.
 
-## Planned source-package split
+## Current Debian outputs and further split
 
-`core`, `routing`, `audio`, `dsp`, `logic`, `controls`,
-`meters`, `generators`, `transports` are intended as separate buildable
-source packages under this one repository, with `-dev` SDK packaging and an
-rrpk dependency graph. Generic wires and graph connection semantics remain
+Current binary packages are `librustyrig-patchbay-{core,dev,logic,routing,timers}`.
+Use Debian profiles `pkg.rrpb.<component>-only` for targeted binary builds.
+DSP, audio, controls, meters, generators and transports still require proper
+host-runtime integration and/or later-stage builds. The utility-DSP code is
+not installed by the core package, avoiding a dependency cycle with
+librustyrig-dev. The rrpk build DAG includes this repository. Generic wires and graph connection semantics remain
 shared. Runtime audio processing stays in fwdsp, never GTK or rrserver.
+
+## Additional executable DSP provider
+
+After installing `librustyrig-dev`, run `make test-utility-dsp` to build
+and exercise the extracted Beep Buster, Speech Detector, Squelch and CNG
+provider. This exposes both the existing processor ABI and the new patchbay
+module descriptor. It remains **inactive** in the installed client/server graph
+until graph-owned suspend/drain/swap is implemented. The original
+librustyrig provider stays installed in the meantime.
 
 ## Next migration steps
 
