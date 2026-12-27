@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef RRPB_LOADER_H
+#define RRPB_LOADER_H
+#include <rrpb/abi.h>
+typedef struct rrpb_registry rrpb_registry;
+typedef struct rrpb_lease rrpb_lease;
+rrpb_registry *rrpb_registry_new(const rrpb_host_api *host);
+void rrpb_registry_free(rrpb_registry *registry);
+/* Load a new immutable, versioned path. Does not unload a live generation.
+ * Returns false for incompatible modules, duplicate generations, or errors.
+ * The optional error is allocated with g_malloc and freed with g_free.
+ */
+bool rrpb_registry_load(rrpb_registry *registry, const char *path, char **error);
+/* Acquires the newest registered implementation of a stable block type.
+ * The lease pins its library and all descriptor/function pointers.
+ */
+rrpb_lease *rrpb_registry_acquire(rrpb_registry *registry, const char *type_id);
+const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *lease);
+const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *lease);
+void rrpb_lease_release(rrpb_lease *lease);
+/* Unloads superseded generations with zero outstanding leases, only when
+ * can_unload is true. Host must quiesce graph workers and callbacks first.
+ * Old generations can remain mapped if the module refuses safe unload.
+ */
+unsigned rrpb_registry_collect(rrpb_registry *registry);
+#endif
