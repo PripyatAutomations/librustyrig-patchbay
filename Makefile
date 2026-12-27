@@ -20,8 +20,8 @@ MODULE_TARGETS = $(foreach m,$(MODULES),$(BUILD)/rrpb-$(m)-$(GENERATION).so)
 all: $(CORE_TARGETS) $(MODULE_TARGETS)
 $(BUILD):
 	mkdir -p $(BUILD)
-$(BUILD)/librrpb-core.so: core/loader.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/watch.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/handoff.h include/rrpb/watch.h include/rrpb/block.runtime.h | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/watch.c -o $@ $(PKG_LIBS)
+$(BUILD)/librrpb-core.so: core/loader.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/watch.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/handoff.h include/rrpb/watch.h include/rrpb/block.runtime.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/watch.c -o $@ $(PKG_LIBS)
 $(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
 	ln -sfn librrpb-core.so $(BUILD)/librrpb-core.so.1
 $(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h include/rrpb/control.h include/rrpb/timer.h include/rrpb/meters.h | $(BUILD)
@@ -32,6 +32,11 @@ $(BUILD)/control-cli: examples/control-cli.c include/rrpb/control.h $(BUILD)/lib
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/meter-test: tests/meters.c include/rrpb/meters.h $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-meters-$(GENERATION).so | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
+$(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so: blocks/timers/module.c include/rrpb/timer.h
+	mkdir -p $(BUILD)/next
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(NEXT_GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/timers/module.c -o $@ -lm
+$(BUILD)/timer-handoff: tests/timer_handoff.c include/rrpb/handoff.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/timer-test: tests/timers.c include/rrpb/timer.h $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-timers-$(GENERATION).so | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/control-test: tests/control.c include/rrpb/control.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
@@ -52,8 +57,9 @@ $(BUILD)/live-reload: tests/live_reload.c include/rrpb/watch.h include/rrpb/hand
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/watch-test: tests/watch.c include/rrpb/watch.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
-test: all $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/meter-test $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
+test: all $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/timer-handoff $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so $(BUILD)/meter-test $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
 	./$(BUILD)/timer-test ./$(BUILD)/rrpb-timers-$(GENERATION).so
+	./$(BUILD)/timer-handoff ./$(BUILD)/rrpb-timers-$(GENERATION).so ./$(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so
 	./$(BUILD)/meter-test ./$(BUILD)/rrpb-meters-$(GENERATION).so
 	./$(BUILD)/control-cli $(abspath $(BUILD)) 10 9
 	./$(BUILD)/control-test ./$(BUILD)/rrpb-logic-$(GENERATION).so ./$(BUILD)/rrpb-routing-$(GENERATION).so
