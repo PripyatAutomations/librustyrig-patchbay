@@ -89,7 +89,15 @@ The host must supply a stop/drain/resume barrier that includes PCM, property,
 script and event callbacks and applies its active-TX/PTT policy. An active
 transmission can defer reload instead of being forcibly interrupted.
 
-**Still outstanding:** wiring these APIs to the existing rrclient/rrserver
-utility block executor, remote administration and an in-app Reload action.
-Installing a module package currently makes the new generation discoverable,
-but existing inline utility instances do not switch automatically yet.
+**Host integration (v1.2.1-pre):** The client has an opt-in (when the SDK
+is installed) module-owned Speech Detector instance, wired to the native DSP
+provider. A directory watcher and Routing Settings > Reload Native Modules
+(This Client) can replace compatible VAD generations without restarting the
+client. Failing to find the provider retains the existing inline VAD path.
+The first client build against the new SDK has not yet been confirmed.
+
+**Still outstanding:** migrate Beep Buster's complete telemetry and BYPASS
+behavior, Squelch/CNG external control/COS semantics, filters' live CV update
+behavior, timer/logic/switch runtime, server-owned modules and authenticated
+Remote Reload. The graph file, block IDs and wires remain host-owned; do not
+switch unsupported legacy types merely because a module was discovered.
