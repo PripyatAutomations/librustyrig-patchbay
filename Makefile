@@ -19,14 +19,22 @@ MODULE_TARGETS = $(foreach m,$(MODULES),$(BUILD)/rrpb-$(m)-$(GENERATION).so)
 all: $(CORE_TARGETS) $(MODULE_TARGETS)
 $(BUILD):
 	mkdir -p $(BUILD)
-$(BUILD)/librrpb-core.so: core/loader.c include/rrpb/abi.h include/rrpb/loader.h | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS)
+$(BUILD)/librrpb-core.so: core/loader.c core/instance.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/instance.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/instance.c -o $@ $(PKG_LIBS)
 $(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
 	ln -sfn librrpb-core.so $(BUILD)/librrpb-core.so.1
 $(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' $< -o $@
 $(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
+$(BUILD)/instance-test: tests/instance.c include/rrpb/instance.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS)
+$(BUILD)/test-generations/rrpb-audio-2026122701.so: blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c include/rrpb/block.runtime.h | $(BUILD)
+	mkdir -p $(BUILD)/test-generations
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared -DRRPB_UTILITY_FAMILY=1 -DRRPB_GENERATION=2026122701ULL '-DRRPB_SOURCE_REVISION="generation-test-1"' blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
+$(BUILD)/test-generations/rrpb-audio-2026122702.so: blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c include/rrpb/block.runtime.h | $(BUILD)
+	mkdir -p $(BUILD)/test-generations
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared -DRRPB_UTILITY_FAMILY=1 -DRRPB_GENERATION=2026122702ULL '-DRRPB_SOURCE_REVISION="generation-test-2"' blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
 $(BUILD)/generation-test: tests/generation.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/test-generations/rrpb-logic-2026122701.so: blocks/logic/module.c include/rrpb/abi.h | $(BUILD)
@@ -37,8 +45,9 @@ $(BUILD)/test-generations/rrpb-logic-2026122702.so: blocks/logic/module.c includ
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=2026122702ULL '-DRRPB_SOURCE_REVISION="generation-test-2"' $< -o $@
 $(BUILD)/scan: tests/scan.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
-test: all $(BUILD)/smoke $(BUILD)/scan $(BUILD)/test-utility-plugin $(BUILD)/generation-test $(BUILD)/test-generations/rrpb-logic-2026122701.so $(BUILD)/test-generations/rrpb-logic-2026122702.so
+test: all $(BUILD)/smoke $(BUILD)/scan $(BUILD)/test-utility-plugin $(BUILD)/generation-test $(BUILD)/test-generations/rrpb-logic-2026122701.so $(BUILD)/test-generations/rrpb-logic-2026122702.so $(BUILD)/instance-test $(BUILD)/test-generations/rrpb-audio-2026122701.so $(BUILD)/test-generations/rrpb-audio-2026122702.so
 	./$(BUILD)/generation-test ./$(BUILD)/test-generations/rrpb-logic-2026122701.so ./$(BUILD)/test-generations/rrpb-logic-2026122702.so
+	./$(BUILD)/instance-test ./$(BUILD)/test-generations/rrpb-audio-2026122701.so ./$(BUILD)/test-generations/rrpb-audio-2026122702.so
 	./$(BUILD)/scan $(BUILD)
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-logic-$(GENERATION).so
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-audio-$(GENERATION).so rr-core:audio/squelch rrpb.audio
