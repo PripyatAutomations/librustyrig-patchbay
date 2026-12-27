@@ -41,6 +41,19 @@ int rrpb_registry_handoff(rrpb_registry *registry, rrpb_live_block *blocks,
                           size_t count, const rrpb_graph_barrier *barrier,
                           char **error);
 
+/* Multiport PCM blocks have a different callback ABI from v1 single-PCM
+ * processors. Never cast one into rrpb_live_block; use this separately
+ * validated transaction. The host retains graph IDs, pins and wiring. */
+typedef struct {
+    const char *type_id;
+    rr_block_plugin_instance_v1_t config;
+    rrpb_lease *lease;
+    void *instance;
+} rrpb_live_multiport;
+int rrpb_multiport_handoff(rrpb_registry *registry,
+                           rrpb_live_multiport *blocks,size_t count,
+                           const rrpb_graph_barrier *barrier,char **error);
+
 /* Stateless CV/control blocks (logic gates and A/B selectors) have no DSP
  * history, but still need an atomic generation handoff: old function
  * pointers cannot be invalidated while a graph callback evaluates them.
