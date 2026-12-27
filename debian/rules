@@ -3,7 +3,7 @@
 # Profile names also control make inputs so a routing-only build does not
 # compile core or other block families unnecessarily.
 PROFILE := $(DEB_BUILD_PROFILES)
-RRPB_MODULES := logic routing timers audio dsp filters detectors switches
+RRPB_MODULES := logic routing timers meters audio dsp filters detectors switches
 RRPB_CORE := 1
 RRPB_DEV := 1
 ifneq ($(filter pkg.rrpb.bootstrap-only,$(PROFILE)),)
@@ -29,6 +29,11 @@ RRPB_DEV := 0
 endif
 ifneq ($(filter pkg.rrpb.timers-only,$(PROFILE)),)
 RRPB_MODULES := timers
+RRPB_CORE := 0
+RRPB_DEV := 0
+endif
+ifneq ($(filter pkg.rrpb.meters-only,$(PROFILE)),)
+RRPB_MODULES := meters
 RRPB_CORE := 0
 RRPB_DEV := 0
 endif
