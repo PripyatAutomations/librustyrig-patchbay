@@ -12,3 +12,9 @@ Copyright: 2026 Pripyat Automations
 License: GPL-2.0-only
  GNU General Public License version 2 only.
  On Debian systems, see /usr/share/common-licenses/GPL-2.
+
+Files: blocks/generators/*
+Copyright: 2026 Pripyat Automations
+License: GPL-2.0-only
+ GNU General Public License version 2 only.
+ On Debian systems, see /usr/share/common-licenses/GPL-2.
