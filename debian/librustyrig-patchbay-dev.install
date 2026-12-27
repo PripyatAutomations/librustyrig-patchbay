@@ -1,4 +1,3 @@
 usr/lib/*/librrpb-core.so
 usr/include/rrpb/*.h
-
-usr/lib/*/pkgconfig/rrpb-core.pc
+usr/lib/*/pkgconfig/librustyrig-patchbay.pc

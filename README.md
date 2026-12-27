@@ -8,11 +8,16 @@ pinning, plus logic, routing and timer *descriptor* modules. Executable
 Squelch/CNG and Beep Buster/Speech Detector modules now compile entirely
 from patchbay-owned C DSP sources and headers, without requiring librustyrig.
 They expose the existing processor ABI and can process audio independently.
-**Client integration is in progress:** rrclient now creates Squelch, CNG and
-Speech Detector through external module instances, with a bounded callback
-gate for live generation replacement. The server, Beep Buster telemetry,
-remaining block families, and complete graph-owned TX-safe handoff are not
-yet migrated.
+On SDK-enabled client builds, logic gates, Speech Detector, Beep Buster,
+Squelch, CNG, Noise Gate, Limiter/Clipper, and native low/band/high-pass
+filters execute through leased module generations rather than legacy DSP/
+control callbacks. Beep Buster exposes six notch-track telemetry rows.
+Audio/DSP state now uses version 3 with backwards-compatible v1/v2 reload;
+the client can activate modules added after graph creation. Missing
+providers fail closed (audio blocks silence their output; detectors mark
+the control state invalid), and logic/DSP reloads defer while TX is active.
+Other graph blocks still use their existing execution paths until host-owned
+state, control pins and safe reload semantics are migrated.
 rrpk can fetch and package this repository without recompiling librustyrig.
 
 ## Build locally
@@ -46,22 +51,45 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
 - Module init and shutdown must never recursively call the registry.
 - On Linux, dpkg can remove the previous pathname while a mapped module
   remains loaded. Windows loaders require distinct filenames and staged upgrades.
-- Executable instances expose `rrpb_instance_replace_live()`: it gates
-  wrapper-owned PCM/property callbacks, drains them off the audio thread,
-  migrates state and resumes or rolls back. Graph-owned TX/PTT coordination,
-  scripts and any host callbacks outside this wrapper remain host obligations.
+- Production reload must suspend, quiesce and drain the graph, safely handle
+  TX/PTT, validate and migrate state, then resume or roll back. The reusable core now provides this transaction, but every host must still
+  implement its own correct callback/PTT barrier.
 
 ## Current Debian outputs and further split
 
 Current binary packages are
-`librustyrig-patchbay-{core,dev,logic,routing,timers,audio,dsp}`.
+`librustyrig-patchbay-{core,dev,logic,routing,timers,audio,dsp,filters}`.
 Use Debian profiles `pkg.rrpb.<component>-only` for targeted binary builds.
 Audio and DSP packages own their processing code and do not depend on
-librustyrig libraries; all seven binary packages come from this repo.
+librustyrig libraries; all eight binary packages come from this repo.
 Controls, meters, generators and transports remain to be extracted.
+The client activates low/band/high-pass filters through the installed filters
+module; older built-in code remains for SDKless builds until platform
+packaging and runtime parity are complete.
 Generic wires and graph connections stay shared in the host graph engine.
 GStreamer execution remains exclusively in fwdsp; basic native DSP
 processing is part of these standalone block modules.
+
+## Migration boundary (v1.2.1-pre)
+
+The client is modular for the native signal processors listed above, **when
+built against the patchbay SDK**. Legacy processing remains compiled on
+SDK-less platforms while module DLL/dylib installation is not implemented.
+The old C structs may also remain for profile migration or diagnostics;
+their presence does not mean the native processor path is used.
+
+Not yet extracted into executable modules:
+- Client Tone Detector, control widgets, indicators/meters, generators,
+  native selector/output-switch DSP, script-backed timers, recorder and
+  transport adapters.
+- Server-owned tone detector and CW edge tracking, server graph execution
+  bindings, physical/virtual radio backends and transport endpoints.
+- Cross-platform Windows/macOS module packaging and full loader parity.
+
+Module generation swaps must still respect server and client PTT interlocks.
+No module receives TX authorization by virtue of producing PCM or CV.
+Graph ownership, wiring, stable IDs and Local/Remote editor state are host
+responsibilities; GStreamer stays in fwdsp.
 
 ## Executable modules
 
@@ -70,16 +98,82 @@ exercises save/restore and PCM processing for both families. The modules
 export `rrpb_module_query` plus the established
 `rr_block_plugin_entry_v1` runtime interface. The DSP symbols inside each
 module are hidden to avoid collisions with the legacy librustyrig runtime.
-The client now uses module-owned instances for Squelch, CNG and Speech
-Detector by default. Other utility kinds stay unavailable until migrated;
-the temporary `RR_PATCHBAY_ALLOW_LEGACY_UTILITIES=1` recovery override is
-still available. Server integration remains incomplete.
+Host-owned graph wiring and identity remain distinct from the module-owned
+runtime state. The client has an initial VAD integration; other processors
+continue to use their legacy runtime until behavior parity is proven.
+The logic control provider implements 2–32-input Boolean reductions
+(including XOR/XNOR parity) to match existing saved control graphs. The
+client's published control graph now calls the generation-leased logic module
+when its installed SDK and executable provider are available; scalar and
+sampled CV paths use the same module evaluator, and missing/invalid wires
+still fail closed. Its lease is intentionally retained for the process lifetime,
+not hot-swapped while any graph callback can reference it.
+
+**Migration remaining:** SDKless platforms still use legacy evaluation.
+Remote/server graph execution, controls/indicators, timer scheduling, generators,
+transports and additional DSP families still require module-backed integration.
+The client now supports a quiesced logic-module handoff and retires unleased
+generations; this does not yet constitute full client/server block modularity.
 
 ## Next migration steps
 
-1. Complete graph-owned TX/PTT quiescence and safe deferral for connected TX.
-2. Migrate Beep Buster's full notch telemetry and remaining utility kinds.
-3. Continue extracting controls, indicators, generators and transports.
-4. Connect server-owned graph nodes to the same module runtime.
-5. Add a complete Config > Plugins UI and authenticated server reload actions.
-6. Validate GTK and server builds, live Local/Remote upgrades and TX safety.
+1. Add host graph quiescence and transactional instance handoff.
+2. Add module block factory/runtime hooks with schema migrations.
+3. Continue extracting host-neutral block implementations with stable IDs.
+4. Extend targeted packaging to additional block families.
+5. Add Config > Plugins manual reload and filesystem-watch notifications.
+6. Test live local/remote graph upgrades and active-TX safety.
+
+
+## Reusing blocks in other applications
+
+The standalone C SDK does not require RustyRig client/server, GTK, GStreamer
+or a radio connection. Use `pkg-config --cflags --libs librustyrig-patchbay`
+and include `rrpb/loader.h` and `rrpb/control.h`. See
+[`examples/control-cli.c`](examples/control-cli.c) for a minimal client.
+
+`rrpb_control_entry_v1` supplies stable class IDs and port names for
+voltage-based operators. The logic family implements AND, OR, XOR, NOT,
+NAND, NOR, XNOR, TRUE and FALSE; the routing family implements A/B
+selection. Boolean gates return 0 or 10 V. **NOT is an analog inverter**
+(`10.0 - clamp(input, 0, 10)`), so 5 V stays 5 V.
+
+The reusable core loader validates ABI, class IDs, and port symbols.
+`rrpb_registry_catalog()` returns **copied**, latest-generation metadata
+and PCM/control capability flags, so a GUI, TUI or headless management
+program can build the same block picker without holding pointers into a
+loaded module. The host remains free to draw its own UI. A
+caller must **hold a lease** while invoking an operator. New generations
+can be swapped through `rrpb_control_handoff()` after its host-owned
+quiescence/PTT barrier succeeds. This preserves graph pins and wires and
+does not require GTK or application restart. Applications without a
+graph/editor can use the operators directly.
+
+**Host integration is a separate task:** RustyRig's existing RustyScript
+control graph currently remains authoritative for routing and logic execution
+while we validate this new backend. Do not silently replace its variable-
+input gates or switch pin semantics until their complete interfaces match.
+
+## Pre-release hot reload (v1.2.1-pre)
+
+The core provides `rrpb_registry_scan`, a GLib directory monitor
+(`rrpb_watch_new`) and `rrpb_registry_handoff`. The latter is an
+all-or-nothing, host-quiesced transaction across live block instances;
+replacement state is prepared before any pointer is swapped. Failed
+restoration discards staged instances and resumes the original generation.
+The host must supply a stop/drain/resume barrier that includes PCM, property,
+script and event callbacks and applies its active-TX/PTT policy. An active
+transmission can defer reload instead of being forcibly interrupted.
+
+**Host integration (v1.2.1-pre):** The client has an opt-in (when the SDK
+is installed) module-owned Speech Detector instance, wired to the native DSP
+provider. A directory watcher and Routing Settings > Reload Native Modules
+(This Client) can replace compatible VAD generations without restarting the
+client. Failing to find the provider retains the existing inline VAD path.
+The first client build against the new SDK has not yet been confirmed.
+
+**Still outstanding:** migrate Beep Buster's complete telemetry and BYPASS
+behavior, Squelch/CNG external control/COS semantics, filters' live CV update
+behavior, timer/logic/switch runtime, server-owned modules and authenticated
+Remote Reload. The graph file, block IDs and wires remain host-owned; do not
+switch unsupported legacy types merely because a module was discovered.

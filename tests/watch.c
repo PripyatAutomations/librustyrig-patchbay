@@ -1,53 +1,59 @@
 /* SPDX-License-Identifier: MIT */
-#include <rrpb/loader.h>
+#include <rrpb/watch.h>
 #include <glib.h>
+#include <gio/gio.h>
 #include <gmodule.h>
 #include <glib/gstdio.h>
 #include <stdio.h>
 
-static unsigned notified;
-static void changed(unsigned added, unsigned rejected, void *user) {
-    (void)rejected;
-    (void)user;
-    notified += added;
+typedef struct { GMainLoop *loop; unsigned loaded, rejected; bool timed_out; } state;
+static void on_update(unsigned loaded, unsigned rejected, void *arg) {
+    state *s = arg;
+    s->loaded += loaded;
+    s->rejected += rejected;
+    if (s->loaded) g_main_loop_quit(s->loop);
+}
+static gboolean on_timeout(gpointer arg) {
+    state *s = arg;
+    s->timed_out = true;
+    g_main_loop_quit(s->loop);
+    return G_SOURCE_REMOVE;
 }
 int main(int argc, char **argv) {
-    if (argc != 2) return 2;
-    GError *failure = NULL;
-    char *directory = g_dir_make_tmp("rrpb-watch-XXXXXX", &failure);
-    g_assert_no_error(failure);
-    g_assert_nonnull(directory);
+    g_assert_cmpint(argc, ==, 2);
+    GError *error = NULL;
+    char *dir = g_dir_make_tmp("rrpb-watch-XXXXXX", &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(dir);
     rrpb_registry *registry = rrpb_registry_new(NULL);
-    char *error = NULL;
-    rrpb_watch *watch = rrpb_registry_watch(registry, directory,
-                                           changed, NULL, &error);
+    state s = {.loop = g_main_loop_new(NULL, FALSE)};
+    rrpb_watch *watch = rrpb_watch_new(registry, dir, on_update, &s, &error);
+    g_assert_no_error(error);
     g_assert_nonnull(watch);
-    g_assert_null(error);
-    g_assert_cmpuint(notified, ==, 0);
-    gchar *bytes = NULL;
-    gsize length = 0;
-    g_assert_true(g_file_get_contents(argv[1], &bytes, &length, &failure));
-    g_assert_no_error(failure);
-    char *path = g_build_filename(directory, "rrpb-logic-2026122701." G_MODULE_SUFFIX, NULL);
-    g_assert_true(g_file_set_contents(path, bytes, length, &failure));
-    g_assert_no_error(failure);
-    g_free(bytes);
-    /* The GIO notification is delivered on this test's default context. */
-    gint64 deadline = g_get_monotonic_time() + 3000000;
-    while (!notified && g_get_monotonic_time() < deadline) {
-        while (g_main_context_iteration(NULL, FALSE)) {}
-        g_usleep(10000);
-    }
-    g_assert_cmpuint(notified, ==, 1);
-    rrpb_lease *lease = rrpb_registry_acquire(registry, "gate:AND");
+    char *dest = g_build_filename(dir, "rrpb-audio-2026122701." G_MODULE_SUFFIX, NULL);
+    GFile *src = g_file_new_for_path(argv[1]);
+    GFile *dst = g_file_new_for_path(dest);
+    g_assert_true(g_file_copy(src, dst, G_FILE_COPY_NONE, NULL,
+                              NULL, NULL, &error));
+    g_assert_no_error(error);
+    guint timer = g_timeout_add_seconds(5, on_timeout, &s);
+    g_main_loop_run(s.loop);
+    if (!s.timed_out) g_source_remove(timer);
+    g_assert_false(s.timed_out);
+    g_assert_cmpuint(s.loaded, ==, 1);
+    g_assert_cmpuint(s.rejected, ==, 0);
+    rrpb_lease *lease = rrpb_registry_acquire(registry, "rr-core:audio/squelch");
     g_assert_nonnull(lease);
     rrpb_lease_release(lease);
     rrpb_watch_free(watch);
     rrpb_registry_free(registry);
-    g_assert_cmpint(g_remove(path), ==, 0);
-    g_assert_cmpint(g_rmdir(directory), ==, 0);
-    g_free(path);
-    g_free(directory);
-    puts("PASS: module hot discovery through GIO filesystem watch");
+    g_object_unref(src);
+    g_object_unref(dst);
+    g_unlink(dest);
+    g_rmdir(dir);
+    g_free(dest);
+    g_free(dir);
+    g_main_loop_unref(s.loop);
+    puts("PASS: dpkg-style module creation triggers live registry refresh");
     return 0;
 }

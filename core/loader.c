@@ -8,6 +8,7 @@ typedef struct {
     GModule *lib;
     const rrpb_module_descriptor *spec;
     const rr_block_plugin_api_v1_t *runtime;
+    const rrpb_control_api_v1 *control;
     char *path;
     unsigned leases;
 } generation;
@@ -46,6 +47,8 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     GModule *lib;
     rrpb_module_query_fn query = NULL;
     rr_block_plugin_entry_v1_fn entry = NULL;
+    rrpb_control_entry_v1_fn control_entry = NULL;
+    const rrpb_control_api_v1 *control = NULL;
     const rr_block_plugin_api_v1_t *runtime = NULL;
     const rrpb_module_descriptor *d;
     generation *gen;
@@ -107,6 +110,41 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
             }
         }
     }
+    if (g_module_symbol(lib,"rrpb_control_entry_v1",(gpointer *)&control_entry)) {
+        control = control_entry ? control_entry(RRPB_CONTROL_ABI_VERSION) : NULL;
+        if (!control || control->size != sizeof(*control) ||
+            control->abi_version != RRPB_CONTROL_ABI_VERSION ||
+            !control->provider_id || strcmp(control->provider_id,d->module_id) ||
+            !control->classes || control->class_count != d->block_count ||
+            !control->evaluate) {
+            set_error(error,"Invalid headless control ABI"); goto fail;
+        }
+        for (size_t i=0; i<d->block_count; i++) {
+            bool matched=false;
+            for (uint32_t j=0; j<control->class_count; j++) {
+                const rrpb_control_class_v1 *c=&control->classes[j];
+                if (!c->type_id || strcmp(c->type_id,d->blocks[i].type_id))
+                    continue;
+                if (matched || !c->output_port || !*c->output_port ||
+                    (c->input_count && !c->input_ports) || c->input_count>64) {
+                    set_error(error,"Invalid control class or port schema"); goto fail;
+                }
+                for (uint32_t k=0; k<c->input_count; k++) {
+                    if (!c->input_ports[k] || !*c->input_ports[k]) {
+                        set_error(error,"Empty control input pin ID"); goto fail;
+                    }
+                    for (uint32_t n=k+1; n<c->input_count; n++)
+                        if (!strcmp(c->input_ports[k],c->input_ports[n])) {
+                            set_error(error,"Duplicate control input pin ID"); goto fail;
+                        }
+                }
+                matched=true;
+            }
+            if(!matched) {
+                set_error(error,"Control class IDs differ from catalog"); goto fail;
+            }
+        }
+    }
     g_mutex_lock(&r->lock);
     for (guint i = 0; i < r->generations->len; i++) {
         generation *old = g_ptr_array_index(r->generations, i);
@@ -133,6 +171,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->lib = lib;
     gen->spec = d;
     gen->runtime = runtime;
+    gen->control = control;
     gen->path = g_strdup(path);
     g_ptr_array_add(r->generations, gen);
     g_mutex_unlock(&r->lock);
@@ -195,19 +234,55 @@ unsigned rrpb_registry_scan(rrpb_registry *r, const char *directory,
     return count;
 }
 
-/* A migration must be able to pin both the old and candidate generations.
- * generation == 0 preserves the normal newest-generation lookup. */
-static rrpb_lease *acquire_matching(rrpb_registry *r, const char *type_id,
-                                    uint64_t generation_id) {
+size_t rrpb_registry_catalog(rrpb_registry *r,
+                             rrpb_catalog_entry *out, size_t capacity) {
+    if (!r || (!out && capacity)) return 0;
+    size_t count=0;
+    g_mutex_lock(&r->lock);
+    for (guint i=0;i<r->generations->len;i++) {
+        const generation *g=g_ptr_array_index(r->generations,i);
+        for (size_t j=0;j<g->spec->block_count;j++) {
+            const rrpb_block_descriptor *b=&g->spec->blocks[j];
+            bool newer=false;
+            for (guint k=0;k<r->generations->len && !newer;k++) {
+                const generation *h=g_ptr_array_index(r->generations,k);
+                if(h==g || h->spec->generation<=g->spec->generation)continue;
+                for(size_t n=0;n<h->spec->block_count;n++)
+                    if(!strcmp(b->type_id,h->spec->blocks[n].type_id)) {
+                        newer=true;
+                        break;
+                    }
+            }
+            if(newer)continue;
+            if(count<capacity) {
+                rrpb_catalog_entry *entry=&out[count];
+                memset(entry,0,sizeof(*entry));
+                g_strlcpy(entry->type_id,b->type_id,sizeof(entry->type_id));
+                g_strlcpy(entry->label,b->label ? b->label : "",
+                          sizeof(entry->label));
+                g_strlcpy(entry->category,b->category ? b->category : "",
+                          sizeof(entry->category));
+                g_strlcpy(entry->module_id,g->spec->module_id,
+                          sizeof(entry->module_id));
+                entry->generation=g->spec->generation;
+                entry->pcm_runtime=g->runtime != NULL;
+                entry->control_runtime=g->control != NULL;
+            }
+            count++;
+        }
+    }
+    g_mutex_unlock(&r->lock);
+    return count;
+}
+
+rrpb_lease *rrpb_registry_acquire(rrpb_registry *r, const char *type_id) {
     generation *best = NULL;
     const rrpb_block_descriptor *block = NULL;
     rrpb_lease *lease = NULL;
-    if (!r || !type_id || !*type_id) return NULL;
+    if (!r || !type_id) return NULL;
     g_mutex_lock(&r->lock);
     for (guint i = 0; i < r->generations->len; i++) {
         generation *g = g_ptr_array_index(r->generations, i);
-        if (generation_id && g->spec->generation != generation_id)
-            continue;
         for (size_t j = 0; j < g->spec->block_count; j++)
             if (!strcmp(type_id, g->spec->blocks[j].type_id) &&
                 (!best || g->spec->generation > best->spec->generation)) {
@@ -225,15 +300,6 @@ static rrpb_lease *acquire_matching(rrpb_registry *r, const char *type_id,
     g_mutex_unlock(&r->lock);
     return lease;
 }
-rrpb_lease *rrpb_registry_acquire(rrpb_registry *r, const char *type_id) {
-    return acquire_matching(r, type_id, 0);
-}
-rrpb_lease *rrpb_registry_acquire_generation(rrpb_registry *r,
-                                            const char *type_id,
-                                            uint64_t generation_id) {
-    if (!generation_id) return NULL;
-    return acquire_matching(r, type_id, generation_id);
-}
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
     return l ? l->block : NULL;
 }
@@ -242,6 +308,9 @@ const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *l) {
 }
 const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
     return l ? l->gen->runtime : NULL;
+}
+const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *l) {
+    return l ? l->gen->control : NULL;
 }
 void rrpb_lease_release(rrpb_lease *l) {
     if (!l) return;
