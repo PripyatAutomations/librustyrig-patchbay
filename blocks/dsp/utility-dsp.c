@@ -129,7 +129,7 @@ static const rr_block_plugin_class_v1_t classes[]={
    {"rr-core:audio/cng","Comfort Noise Generator",gate_ports,3,16000,48000},
    {"rr-core:audio/noise-gate","Noise Gate",gate_ports,3,16000,48000},
    {"rr-core:audio/limiter","Limiter / Clipper",gate_ports,3,16000,48000},
-   {"rr-core:audio/noise-source","Comfort Noise Source",source_ports,3,16000,16000}
+   {"rr-core:audio/noise-source","Comfort Noise Source",source_ports,3,16000,48000}
 #endif
 };
 
@@ -150,7 +150,7 @@ static void *utility_create(const char *type, const rr_block_plugin_instance_v1_
    else if(!strcmp(type,"rr-core:audio/limiter"))kind='L';
    else if(!strcmp(type,"rr-core:audio/noise-source"))kind='N';
 #endif
-   if(!kind || (kind=='N' && cfg->rate!=16000))return NULL;
+   if(!kind)return NULL;
    rr_utility_plugin_t *u=calloc(1,sizeof(*u));
    if(!u)return NULL;
    u->kind=kind;
@@ -333,7 +333,7 @@ static bool utility_get(const void *instance,const char *name,double *out) {
       else return false;
    }
    else if(!strcmp(name,"threshold") && u->kind=='V')*out=u->threshold;
-   else if(!strcmp(name,"level_db") && u->kind=='C')*out=u->level_db;
+   else if(!strcmp(name,"level_db") && (u->kind=='C'||u->kind=='N'))*out=u->level_db;
    else if(!strcmp(name,"squelch_threshold") && u->kind=='S')*out=u->threshold;
    else if(!strcmp(name,"gate_threshold_db") && u->kind=='G')*out=u->threshold;
    else if(!strcmp(name,"limiter_mode") && u->kind=='L')*out=u->limiter.mode;
