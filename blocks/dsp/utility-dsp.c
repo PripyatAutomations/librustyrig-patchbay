@@ -2,9 +2,9 @@
 /* Initial native provider for the four inline utility DSP families.
  * This file is a candidate module, NOT yet installed into a running graph.
  * Graph ownership and quiescent hot replacement belong to the host. */
-#include <librustyrig/block.plugin.h>
+#include <rrpb/block.runtime.h>
 #include <rrpb/abi.h>
-#include <librustyrig/audio.processors.h>
+#include <rrpb/audio.processors.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
