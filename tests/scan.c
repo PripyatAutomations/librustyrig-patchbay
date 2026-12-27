@@ -21,6 +21,18 @@ int main(int argc, char **argv) {
         g_assert_nonnull(l);
         g_assert_nonnull(sw);
         g_assert_nonnull(t);
+        g_assert_nonnull(rrpb_lease_runtime(a));
+        g_assert_nonnull(rrpb_lease_runtime(d));
+        g_assert_null(rrpb_lease_runtime(l));
+        g_assert_null(rrpb_lease_runtime(sw));
+        g_assert_null(rrpb_lease_runtime(t));
+        const rr_block_plugin_api_v1_t *runtime = rrpb_lease_runtime(a);
+        rr_block_plugin_instance_v1_t config = { "scan.audio", 16000, 1 };
+        void *instance = runtime->create("rr-core:audio/squelch", &config);
+        g_assert_nonnull(instance);
+        float in[64] = {0}, out[64] = {0};
+        g_assert_true(runtime->process(instance, in, out, 64, 0.5f));
+        runtime->destroy(instance);
         g_assert_cmpuint(rrpb_registry_scan(r, path, &rejected), ==, 0);
         g_assert_cmpuint(rejected, ==, 0);
         rrpb_lease_release(a);rrpb_lease_release(d);
