@@ -11,8 +11,11 @@
 #define RRPB_CONTROL_ABI_VERSION 1u
 typedef struct {
     const char *type_id;             /* Stable persisted block type */
-    const char *const *input_ports;  /* Ordered stable pin IDs */
-    uint32_t input_count;
+    const char *const *input_ports;  /* Ordered stable base pin IDs */
+    uint32_t input_count;         /* Base arity: gates other than NOT accept
+                                   * 2..32 host-owned named input pins.
+                                   * Additional pins are in_c..in_z,
+                                   * in_aa..in_af, never reindexed. */
     const char *output_port;
 } rrpb_control_class_v1;
 typedef struct {
@@ -20,7 +23,12 @@ typedef struct {
     const char *provider_id;
     const rrpb_control_class_v1 *classes;
     uint32_t class_count;
-    /* Pure, reentrant, allocation-free, no graph mutation. */
+    /* Pure, reentrant, allocation-free, no graph mutation.
+     * The host validates connected/valid inputs before evaluation and must
+     * not turn a missing/invalid wire into a fabricated 0 V value.
+     * Logic gates other than NOT support 2..32 ordered inputs; NOT takes
+     * exactly one; constants take zero. */
+
     bool (*evaluate)(const char *type_id, const double *inputs,
                      uint32_t input_count, double *output);
 } rrpb_control_api_v1;
