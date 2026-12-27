@@ -4,7 +4,7 @@ Independently packaged RustyRig patchbay core and block families.
 
 **Bootstrap status:** This currently provides a cross-platform GLib GModule
 loader, versioned module descriptor ABI, generation-aware registry and lease
-pinning, plus logic, routing and timer *descriptor* modules. Executable
+pinning, plus logic and routing control operators and a timer transition runtime. Executable
 Squelch/CNG and Beep Buster/Speech Detector modules now compile entirely
 from patchbay-owned C DSP sources and headers, without requiring librustyrig.
 They expose the existing processor ABI and can process audio independently.
@@ -80,7 +80,7 @@ The old C structs may also remain for profile migration or diagnostics;
 their presence does not mean the native processor path is used.
 
 Not yet extracted into executable modules:
-- Client controls, indicators/meters, generators, script-backed timers,
+- Client controls, indicators/meters, generators, host timer scheduling,
   recorder and transport adapters. Tone Detector PCM/spectral state is in
   `rrpb.detectors`; 1->8 and 8->1 PCM selection is in `rrpb.switches`.
   Their host still owns CV, source clock conversion, graph wires and
@@ -114,7 +114,7 @@ still fail closed. Its lease is intentionally retained for the process lifetime,
 not hot-swapped while any graph callback can reference it.
 
 **Migration remaining:** SDKless platforms still use legacy evaluation.
-Remote/server graph execution, controls/indicators, timer scheduling, generators,
+Remote/server graph execution, controls/indicators, timer host bindings, generators,
 transports and additional DSP families still require module-backed integration.
 The client now supports a quiesced logic-module handoff and retires unleased
 generations; this does not yet constitute full client/server block modularity.
@@ -181,3 +181,15 @@ behavior, Squelch/CNG external control/COS semantics, filters' live CV update
 behavior, timer/logic/switch runtime, server-owned modules and authenticated
 Remote Reload. The graph file, block IDs and wires remain host-owned; do not
 switch unsupported legacy types merely because a module was discovered.
+
+## Timer runtime (prerelease)
+
+The `rrpb.timers` shared library now exports `rrpb_timer_entry_v1` with
+`reset`, `arm`, and `tick`. Callers retrieve it through `rrpb_lease_timer`
+while holding a generation lease. It supports the five existing timer catalog
+IDs; repeating deadlines coalesce late callbacks and reject overflow.
+The host supplies monotonic milliseconds to duration/delay/repeat timers and
+wall-clock deadlines to daily/solar timers. The host remains responsible for
+calendar calculations, script events, scheduling, and preserving state during
+module handoff. **No client or server timer graph has been switched over yet.**
+`make test` includes the standalone timer runtime/registry regression.
