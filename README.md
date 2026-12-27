@@ -50,11 +50,11 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
 ## Current Debian outputs and further split
 
 Current binary packages are
-`librustyrig-patchbay-{core,dev,logic,routing,timers,audio,dsp}`.
+`librustyrig-patchbay-{core,dev,logic,routing,timers,audio,dsp,filters}`.
 Use Debian profiles `pkg.rrpb.<component>-only` for targeted binary builds.
 Audio and DSP packages own their processing code and do not depend on
 librustyrig libraries; all seven binary packages come from this repo.
-Controls, meters, generators and transports remain to be extracted.
+Controls, meters, generators and transports remain to be extracted. The filters module currently has executable low/band/high-pass processor classes, but the host must still activate them.
 Generic wires and graph connections stay shared in the host graph engine.
 GStreamer execution remains exclusively in fwdsp; basic native DSP
 processing is part of these standalone block modules.
@@ -77,3 +77,19 @@ The legacy utility provider remains available during the migration.
 4. Extend targeted packaging to additional block families.
 5. Add Config > Plugins manual reload and filesystem-watch notifications.
 6. Test live local/remote graph upgrades and active-TX safety.
+
+## Pre-release hot reload (v1.2.1-pre)
+
+The core provides `rrpb_registry_scan`, a GLib directory monitor
+(`rrpb_watch_new`) and `rrpb_registry_handoff`. The latter is an
+all-or-nothing, host-quiesced transaction across live block instances;
+replacement state is prepared before any pointer is swapped. Failed
+restoration discards staged instances and resumes the original generation.
+The host must supply a stop/drain/resume barrier that includes PCM, property,
+script and event callbacks and applies its active-TX/PTT policy. An active
+transmission can defer reload instead of being forcibly interrupted.
+
+**Still outstanding:** wiring these APIs to the existing rrclient/rrserver
+utility block executor, remote administration and an in-app Reload action.
+Installing a module package currently makes the new generation discoverable,
+but existing inline utility instances do not switch automatically yet.
