@@ -57,7 +57,7 @@ test: all $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/con
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-audio-$(GENERATION).so rr-core:audio/squelch rrpb.audio
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-dsp-$(GENERATION).so rr-core:dsp/beep-buster rrpb.dsp
 	./$(BUILD)/smoke ./$(BUILD)/rrpb-filters-$(GENERATION).so rr-core:filter/low-pass rrpb.filters
-	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 3
+	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 4
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-filters-$(GENERATION).so 3
 	./$(BUILD)/handoff ./$(BUILD)/rrpb-audio-$(GENERATION).so ./$(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so
@@ -94,7 +94,7 @@ $(BUILD)/test-utility-plugin: tests/utility_plugin.c include/rrpb/block.runtime.
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS) -lm
 utility-dsp: $(BUILD)/rrpb-audio-$(GENERATION).so $(BUILD)/rrpb-dsp-$(GENERATION).so
 test-utility-dsp: utility-dsp $(BUILD)/test-utility-plugin
-	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 3
+	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 4
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
 deb:
 	dpkg-buildpackage -b -us -uc
