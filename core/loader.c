@@ -7,6 +7,7 @@
 typedef struct {
     GModule *lib;
     const rrpb_module_descriptor *spec;
+    const rr_block_plugin_api_v1_t *runtime;
     char *path;
     unsigned leases;
 } generation;
@@ -42,6 +43,8 @@ rrpb_registry *rrpb_registry_new(const rrpb_host_api *host) {
 bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     GModule *lib;
     rrpb_module_query_fn query = NULL;
+    rr_block_plugin_entry_v1_fn entry = NULL;
+    const rr_block_plugin_api_v1_t *runtime = NULL;
     const rrpb_module_descriptor *d;
     generation *gen;
     if (error) *error = NULL;
@@ -70,6 +73,38 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
                 set_error(error, "Duplicate block type within module"); goto fail;
             }
     }
+    /* Descriptor-only catalog modules have no processor entry point.
+     * Executable modules must advertise exactly the same stable class IDs
+     * through both interfaces. Never publish an inconsistent generation.
+     */
+    if (g_module_symbol(lib, "rr_block_plugin_entry_v1", (gpointer *)&entry)) {
+        runtime = entry ? entry(RR_BLOCK_PLUGIN_ABI_VERSION) : NULL;
+        if (!runtime || runtime->abi_version != RR_BLOCK_PLUGIN_ABI_VERSION ||
+            runtime->struct_size != sizeof(*runtime) ||
+            !runtime->provider_id || !*runtime->provider_id ||
+            !runtime->classes || runtime->class_count != d->block_count ||
+            !runtime->create || !runtime->process || !runtime->destroy ||
+            !runtime->save_state || !runtime->load_state) {
+            set_error(error, "Invalid executable processor ABI"); goto fail;
+        }
+        for (size_t i = 0; i < d->block_count; ++i) {
+            const char *id = d->blocks[i].type_id;
+            bool matched = false;
+            for (uint32_t j = 0; j < runtime->class_count; ++j) {
+                const rr_block_plugin_class_v1_t *klass = &runtime->classes[j];
+                if (klass->type_id && !strcmp(id, klass->type_id)) {
+                    if (matched || !klass->ports || !klass->port_count ||
+                        !klass->rate_min || klass->rate_max < klass->rate_min) {
+                        set_error(error, "Invalid processor class metadata"); goto fail;
+                    }
+                    matched = true;
+                }
+            }
+            if (!matched) {
+                set_error(error, "Runtime class IDs differ from catalog"); goto fail;
+            }
+        }
+    }
     g_mutex_lock(&r->lock);
     for (guint i = 0; i < r->generations->len; i++) {
         generation *old = g_ptr_array_index(r->generations, i);
@@ -95,6 +130,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen = g_new0(generation, 1);
     gen->lib = lib;
     gen->spec = d;
+    gen->runtime = runtime;
     gen->path = g_strdup(path);
     g_ptr_array_add(r->generations, gen);
     g_mutex_unlock(&r->lock);
@@ -187,6 +223,9 @@ const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
 }
 const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *l) {
     return l ? l->gen->spec : NULL;
+}
+const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
+    return l ? l->gen->runtime : NULL;
 }
 void rrpb_lease_release(rrpb_lease *l) {
     if (!l) return;
