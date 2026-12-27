@@ -25,6 +25,8 @@ static void set_error(char **out, const char *msg) {
     if (out) *out = g_strdup(msg);
 }
 static void dispose_generation(generation *gen) {
+    if (gen->runtime && gen->runtime->shutdown)
+        gen->runtime->shutdown();
     if (gen->spec->shutdown) gen->spec->shutdown();
     g_module_close(gen->lib);
     g_free(gen->path);
@@ -251,7 +253,9 @@ unsigned rrpb_registry_collect(rrpb_registry *r) {
                 break;
             }
         }
-        if (!superseded || g->leases || (g->spec->can_unload && !g->spec->can_unload())) {
+        if (!superseded || g->leases ||
+            (g->spec->can_unload && !g->spec->can_unload()) ||
+            (g->runtime && g->runtime->can_unload && !g->runtime->can_unload())) {
             i++;
             continue;
         }
@@ -273,7 +277,8 @@ void rrpb_registry_free(rrpb_registry *r) {
             g_warning("Patchbay registry still has live module leases; retaining it");
             return;
         }
-        if (g->spec->can_unload && !g->spec->can_unload()) {
+        if ((g->spec->can_unload && !g->spec->can_unload()) ||
+            (g->runtime && g->runtime->can_unload && !g->runtime->can_unload())) {
             g_mutex_unlock(&r->lock);
             g_warning("Patchbay module refuses unload; retaining registry");
             return;
