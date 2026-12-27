@@ -31,7 +31,7 @@ $(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 |
 $(BUILD)/control-cli: examples/control-cli.c include/rrpb/control.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/meter-test: tests/meters.c include/rrpb/meters.h $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-meters-$(GENERATION).so | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/timer-test: tests/timers.c include/rrpb/timer.h $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-timers-$(GENERATION).so | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/control-test: tests/control.c include/rrpb/control.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
