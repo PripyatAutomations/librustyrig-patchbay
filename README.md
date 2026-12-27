@@ -78,6 +78,32 @@ The legacy utility provider remains available during the migration.
 5. Add Config > Plugins manual reload and filesystem-watch notifications.
 6. Test live local/remote graph upgrades and active-TX safety.
 
+
+## Reusing blocks in other applications
+
+The standalone C SDK does not require RustyRig client/server, GTK, GStreamer
+or a radio connection. Use `pkg-config --cflags --libs librustyrig-patchbay`
+and include `rrpb/loader.h` and `rrpb/control.h`. See
+[`examples/control-cli.c`](examples/control-cli.c) for a minimal client.
+
+`rrpb_control_entry_v1` supplies stable class IDs and port names for
+voltage-based operators. The logic family implements AND, OR, XOR, NOT,
+NAND, NOR, XNOR, TRUE and FALSE; the routing family implements A/B
+selection. Boolean gates return 0 or 10 V. **NOT is an analog inverter**
+(`10.0 - clamp(input, 0, 10)`), so 5 V stays 5 V.
+
+The reusable core loader validates ABI, class IDs, and port symbols. A
+caller must **hold a lease** while invoking an operator. New generations
+can be swapped through `rrpb_control_handoff()` after its host-owned
+quiescence/PTT barrier succeeds. This preserves graph pins and wires and
+does not require GTK or application restart. Applications without a
+graph/editor can use the operators directly.
+
+**Host integration is a separate task:** RustyRig's existing RustyScript
+control graph currently remains authoritative for routing and logic execution
+while we validate this new backend. Do not silently replace its variable-
+input gates or switch pin semantics until their complete interfaces match.
+
 ## Pre-release hot reload (v1.2.1-pre)
 
 The core provides `rrpb_registry_scan`, a GLib directory monitor
