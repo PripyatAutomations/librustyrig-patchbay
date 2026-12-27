@@ -63,6 +63,8 @@ ifeq ($(INSTALL_DEV),1)
 	install -d $(DESTDIR)$(PREFIX)/include/rrpb
 	ln -sfn librrpb-core.so.1 $(DESTDIR)$(LIBDIR)/librrpb-core.so
 	install -m 0644 include/rrpb/*.h $(DESTDIR)$(PREFIX)/include/rrpb/
+	install -d $(DESTDIR)$(LIBDIR)/pkgconfig
+	sed -e 's|@PREFIX@|$(PREFIX)|g' -e 's|@LIBDIR@|$(LIBDIR)|g' pkgconfig/librustyrig-patchbay.pc.in > $(DESTDIR)$(LIBDIR)/pkgconfig/librustyrig-patchbay.pc
 endif
 # Shared DSP implementation is compiled into each family with hidden symbols.
 # No librustyrig, GTK, server, fwdsp, or external plugin SDK required.
