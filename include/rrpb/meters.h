@@ -23,6 +23,10 @@ typedef struct {
      * A disconnected/zero-frame input is invalid, not zero volts. */
     bool (*pcm)(const float *samples, size_t frames, bool connected,
                 rrpb_meter_sample_v1 *out);
+    /* Zero-copy interleaved signed PCM for client/server audio capture. */
+    bool (*pcm_s16)(const int16_t *samples, size_t frames,
+                    unsigned channels, unsigned channel, bool connected,
+                    rrpb_meter_sample_v1 *out);
 } rrpb_meter_api_v1;
 typedef const rrpb_meter_api_v1 *(*rrpb_meter_entry_v1_fn)(uint32_t version);
 RRPB_EXPORT const rrpb_meter_api_v1 *rrpb_meter_entry_v1(uint32_t version);
