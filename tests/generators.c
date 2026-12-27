@@ -11,6 +11,19 @@ static const char *const ids[]={
 };
 int main(int argc,char **argv){
     g_assert_cmpint(argc,==,2);
+    /* The server and future TUI resolve persisted testgen source IDs
+     * through the SDK, never through a second builtin generator palette. */
+    for(unsigned i=0;i<G_N_ELEMENTS(ids);i++){
+        const char *names[]={"sine","two-tone","sweep","white","pink","silence"};
+        char source[64];
+        g_snprintf(source,sizeof(source),"testgen:%s:%u",names[i],i+1);
+        g_assert_cmpstr(rrpb_generator_type_from_source(source),==,ids[i]);
+    }
+    g_assert_null(rrpb_generator_type_from_source("testgen:pink:0"));
+    g_assert_null(rrpb_generator_type_from_source("testgen:pink:"));
+    g_assert_null(rrpb_generator_type_from_source("testgen:pink:3x"));
+    g_assert_null(rrpb_generator_type_from_source("testgen:unknown:1"));
+    g_assert_null(rrpb_generator_type_from_source("pulse:default"));
     rrpb_registry *r=rrpb_registry_new(NULL);
     char *error=NULL;
     g_assert_true(rrpb_registry_load(r,argv[1],&error));
