@@ -9,6 +9,7 @@ typedef struct {
     const rrpb_module_descriptor *spec;
     const rr_block_plugin_api_v1_t *runtime;
     const rrpb_control_api_v1 *control;
+    const rrpb_pcm_multiport_api_v1_t *multiport;
     char *path;
     unsigned leases;
 } generation;
@@ -28,6 +29,8 @@ static void set_error(char **out, const char *msg) {
 static void dispose_generation(generation *gen) {
     if (gen->runtime && gen->runtime->shutdown)
         gen->runtime->shutdown();
+    if (gen->multiport && gen->multiport->shutdown)
+        gen->multiport->shutdown();
     if (gen->spec->shutdown) gen->spec->shutdown();
     g_module_close(gen->lib);
     g_free(gen->path);
@@ -48,7 +51,9 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     rrpb_module_query_fn query = NULL;
     rr_block_plugin_entry_v1_fn entry = NULL;
     rrpb_control_entry_v1_fn control_entry = NULL;
+    rrpb_pcm_multiport_entry_v1_fn multiport_entry = NULL;
     const rrpb_control_api_v1 *control = NULL;
+    const rrpb_pcm_multiport_api_v1_t *multiport = NULL;
     const rr_block_plugin_api_v1_t *runtime = NULL;
     const rrpb_module_descriptor *d;
     generation *gen;
@@ -145,6 +150,61 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
             }
         }
     }
+    if (g_module_symbol(lib, "rrpb_pcm_multiport_entry_v1",
+                        (gpointer *)&multiport_entry)) {
+        multiport = multiport_entry ?
+            multiport_entry(RRPB_PCM_MULTIPORT_ABI_VERSION) : NULL;
+        if (!multiport ||
+            multiport->abi_version != RRPB_PCM_MULTIPORT_ABI_VERSION ||
+            multiport->struct_size != sizeof(*multiport) ||
+            !multiport->provider_id || !*multiport->provider_id ||
+            !multiport->classes ||
+            multiport->class_count != d->block_count ||
+            !multiport->create || !multiport->process ||
+            !multiport->save_state || !multiport->load_state ||
+            !multiport->destroy) {
+            set_error(error,"Invalid multiport PCM runtime ABI"); goto fail;
+        }
+        for (size_t i=0;i<d->block_count;i++) {
+            bool found=false;
+            for (uint32_t j=0;j<multiport->class_count;j++) {
+                const rrpb_pcm_multiport_class_v1_t *c=&multiport->classes[j];
+                if (!c->type_id || strcmp(c->type_id,d->blocks[i].type_id))
+                    continue;
+                if (found || !c->ports || !c->port_count ||
+                    !c->pcm_inputs || !c->pcm_outputs ||
+                    c->pcm_inputs > RRPB_PCM_MULTIPORT_MAX ||
+                    c->pcm_outputs > RRPB_PCM_MULTIPORT_MAX ||
+                    !c->rate_min || c->rate_max < c->rate_min) {
+                    set_error(error,"Invalid multiport class metadata"); goto fail;
+                }
+                uint32_t inputs=0,outputs=0;
+                for (uint32_t k=0;k<c->port_count;k++) {
+                    const rr_block_plugin_port_v1_t *p=&c->ports[k];
+                    if (!p->id || !*p->id || !p->channels) {
+                        set_error(error,"Invalid multiport port ID"); goto fail;
+                    }
+                    for (uint32_t n=k+1;n<c->port_count;n++)
+                        if (!strcmp(p->id,c->ports[n].id ? c->ports[n].id : "")) {
+                            set_error(error,"Duplicate multiport pin ID"); goto fail;
+                        }
+                    if (p->signal==RR_BLOCK_PLUGIN_PCM_F32) {
+                        if (p->channels!=1) {
+                            set_error(error,"Multiport PCM channel mismatch"); goto fail;
+                        }
+                        if (p->output) outputs++; else inputs++;
+                    }
+                }
+                if (inputs!=c->pcm_inputs || outputs!=c->pcm_outputs) {
+                    set_error(error,"Multiport socket count mismatch"); goto fail;
+                }
+                found=true;
+            }
+            if (!found) {
+                set_error(error,"Multiport runtime IDs differ from catalog"); goto fail;
+            }
+        }
+    }
     g_mutex_lock(&r->lock);
     for (guint i = 0; i < r->generations->len; i++) {
         generation *old = g_ptr_array_index(r->generations, i);
@@ -172,6 +232,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->spec = d;
     gen->runtime = runtime;
     gen->control = control;
+    gen->multiport = multiport;
     gen->path = g_strdup(path);
     g_ptr_array_add(r->generations, gen);
     g_mutex_unlock(&r->lock);
@@ -265,7 +326,7 @@ size_t rrpb_registry_catalog(rrpb_registry *r,
                 g_strlcpy(entry->module_id,g->spec->module_id,
                           sizeof(entry->module_id));
                 entry->generation=g->spec->generation;
-                entry->pcm_runtime=g->runtime != NULL;
+                entry->pcm_runtime=g->runtime != NULL || g->multiport != NULL;
                 entry->control_runtime=g->control != NULL;
             }
             count++;
@@ -309,6 +370,9 @@ const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *l) {
 const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
     return l ? l->gen->runtime : NULL;
 }
+const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *l) {
+    return l ? l->gen->multiport : NULL;
+}
 const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *l) {
     return l ? l->gen->control : NULL;
 }
@@ -338,7 +402,9 @@ unsigned rrpb_registry_collect(rrpb_registry *r) {
         }
         if (!superseded || g->leases ||
             (g->spec->can_unload && !g->spec->can_unload()) ||
-            (g->runtime && g->runtime->can_unload && !g->runtime->can_unload())) {
+            (g->runtime && g->runtime->can_unload && !g->runtime->can_unload()) ||
+            (g->multiport && g->multiport->can_unload &&
+             !g->multiport->can_unload())) {
             i++;
             continue;
         }
@@ -361,7 +427,9 @@ void rrpb_registry_free(rrpb_registry *r) {
             return;
         }
         if ((g->spec->can_unload && !g->spec->can_unload()) ||
-            (g->runtime && g->runtime->can_unload && !g->runtime->can_unload())) {
+            (g->runtime && g->runtime->can_unload && !g->runtime->can_unload()) ||
+            (g->multiport && g->multiport->can_unload &&
+             !g->multiport->can_unload())) {
             g_mutex_unlock(&r->lock);
             g_warning("Patchbay module refuses unload; retaining registry");
             return;
