@@ -32,8 +32,12 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
   version, ABI fingerprint, stable module ID and build generation.
 - New module generations are loaded from unique immutable filenames. Never
   overwrite a live library in place.
-- Leases pin descriptors and code until released. The host must also drain
-  active callbacks/workers before collecting superseded generations.
+- Leases pin descriptors, executable processor callbacks and code until
+  released. Runtime class IDs are validated against catalog IDs on load.
+- `rrpb_registry_scan()` discovers versioned modules in one administrator-
+  trusted directory without activating or rewiring running graph instances.
+- The host must drain active callbacks/workers before collecting superseded
+  generations; both catalog and processor unload guards are honored.
 - ABI fingerprint is a *contract identifier*: bump it for any ABI-affecting
   change. It is intentionally not an arbitrary Git commit hash.
 - Module init and shutdown must never recursively call the registry.
