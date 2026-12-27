@@ -62,11 +62,12 @@ $(BUILD)/live-reload: tests/live_reload.c include/rrpb/watch.h include/rrpb/hand
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/watch-test: tests/watch.c include/rrpb/watch.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
-test: all $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/timer-handoff $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so $(BUILD)/meter-test $(BUILD)/meter-handoff $(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so $(BUILD)/generator-test $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
+test: all $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/timer-handoff $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so $(BUILD)/meter-test $(BUILD)/meter-handoff $(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so $(BUILD)/generator-test $(BUILD)/generator-handoff $(BUILD)/next/rrpb-generators-$(NEXT_GENERATION).so $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
 	./$(BUILD)/timer-test ./$(BUILD)/rrpb-timers-$(GENERATION).so
 	./$(BUILD)/timer-handoff ./$(BUILD)/rrpb-timers-$(GENERATION).so ./$(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so
 	./$(BUILD)/meter-test ./$(BUILD)/rrpb-meters-$(GENERATION).so
 	./$(BUILD)/generator-test ./$(BUILD)/rrpb-generators-$(GENERATION).so
+	./$(BUILD)/generator-handoff ./$(BUILD)/rrpb-generators-$(GENERATION).so ./$(BUILD)/next/rrpb-generators-$(NEXT_GENERATION).so
 	./$(BUILD)/meter-handoff ./$(BUILD)/rrpb-meters-$(GENERATION).so ./$(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so
 	./$(BUILD)/control-cli $(abspath $(BUILD)) 10 9
 	./$(BUILD)/control-test ./$(BUILD)/rrpb-logic-$(GENERATION).so ./$(BUILD)/rrpb-routing-$(GENERATION).so
@@ -141,3 +142,8 @@ $(BUILD)/rrpb-generators-$(GENERATION).so: blocks/generators/module.c blocks/gen
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/generators/module.c -o $@ -lm
 $(BUILD)/generator-test: tests/generators.c include/rrpb/generator.h $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-generators-$(GENERATION).so | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
+$(BUILD)/next/rrpb-generators-$(NEXT_GENERATION).so: blocks/generators/module.c blocks/generators/audio.test-generators.h include/rrpb/generator.h
+	mkdir -p $(BUILD)/next
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(NEXT_GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/generators/module.c -o $@ -lm
+$(BUILD)/generator-handoff: tests/generator_handoff.c include/rrpb/handoff.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
