@@ -8,8 +8,11 @@ pinning, plus logic, routing and timer *descriptor* modules. Executable
 Squelch/CNG and Beep Buster/Speech Detector modules now compile entirely
 from patchbay-owned C DSP sources and headers, without requiring librustyrig.
 They expose the existing processor ABI and can process audio independently.
-**They are not activated by rrclient/rrserver yet:** graph suspend/drain,
-instance handoff and Config > Plugins reload integration remain unfinished.
+**Client integration is in progress:** rrclient now creates Squelch, CNG and
+Speech Detector through external module instances, with a bounded callback
+gate for live generation replacement. The server, Beep Buster telemetry,
+remaining block families, and complete graph-owned TX-safe handoff are not
+yet migrated.
 rrpk can fetch and package this repository without recompiling librustyrig.
 
 ## Build locally
@@ -43,9 +46,10 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
 - Module init and shutdown must never recursively call the registry.
 - On Linux, dpkg can remove the previous pathname while a mapped module
   remains loaded. Windows loaders require distinct filenames and staged upgrades.
-- Production reload must suspend, quiesce and drain the graph, safely handle
-  TX/PTT, validate and migrate state, then resume or roll back. This transaction
-  is **not implemented** in the bootstrap loader.
+- Executable instances expose `rrpb_instance_replace_live()`: it gates
+  wrapper-owned PCM/property callbacks, drains them off the audio thread,
+  migrates state and resumes or rolls back. Graph-owned TX/PTT coordination,
+  scripts and any host callbacks outside this wrapper remain host obligations.
 
 ## Current Debian outputs and further split
 
@@ -66,14 +70,16 @@ exercises save/restore and PCM processing for both families. The modules
 export `rrpb_module_query` plus the established
 `rr_block_plugin_entry_v1` runtime interface. The DSP symbols inside each
 module are hidden to avoid collisions with the legacy librustyrig runtime.
-The host still owns the active instances until suspend/drain/swap is wired.
-The legacy utility provider remains available during the migration.
+The client now uses module-owned instances for Squelch, CNG and Speech
+Detector by default. Other utility kinds stay unavailable until migrated;
+the temporary `RR_PATCHBAY_ALLOW_LEGACY_UTILITIES=1` recovery override is
+still available. Server integration remains incomplete.
 
 ## Next migration steps
 
-1. Add host graph quiescence and transactional instance handoff.
-2. Add module block factory/runtime hooks with schema migrations.
-3. Continue extracting host-neutral block implementations with stable IDs.
-4. Extend targeted packaging to additional block families.
-5. Add Config > Plugins manual reload and filesystem-watch notifications.
-6. Test live local/remote graph upgrades and active-TX safety.
+1. Complete graph-owned TX/PTT quiescence and safe deferral for connected TX.
+2. Migrate Beep Buster's full notch telemetry and remaining utility kinds.
+3. Continue extracting controls, indicators, generators and transports.
+4. Connect server-owned graph nodes to the same module runtime.
+5. Add a complete Config > Plugins UI and authenticated server reload actions.
+6. Validate GTK and server builds, live Local/Remote upgrades and TX safety.
