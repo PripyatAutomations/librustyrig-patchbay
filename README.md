@@ -105,7 +105,9 @@ process-pinned generation selected by rrpb_engine_default(). Missing
 modules return unavailable, with no in-process fallback. Callers must not
 pass a handle across generations. Full live worker-state
 handoff is not implemented by this ABI yet. Do not unload a generation
-while any engine, converter, or callback remains live.
+while any engine, converter, or callback remains live. The default
+compatibility table is process-pinned, including its missing-provider
+result; installing a replacement engine currently requires a restart.
 
 ## Executable modules
 

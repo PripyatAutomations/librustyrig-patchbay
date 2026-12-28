@@ -3,9 +3,22 @@
 #include <rrpb/engine.h>
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
+#include <glib/gstdio.h>
 
 int main(int argc, char **argv) {
    assert(argc == 2);
+   if (!strcmp(argv[1], "--missing")) {
+      GError *error = NULL;
+      char *empty = g_dir_make_tmp("rrpb-empty-XXXXXX", &error);
+      assert(empty && !error);
+      assert(!rrpb_engine_default(empty));
+      assert(!rrpb_engine_default(empty));
+      assert(g_rmdir(empty) == 0);
+      g_free(empty);
+      puts("PASS: no built-in native engine without a module");
+      return 0;
+   }
    rrpb_registry *r = rrpb_registry_new(NULL);
    assert(r && rrpb_registry_load(r, argv[1], NULL));
    rrpb_lease *lease = rrpb_registry_acquire(r, "rr-core:audio/mixer.mono");
