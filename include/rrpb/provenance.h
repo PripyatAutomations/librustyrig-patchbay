@@ -33,6 +33,7 @@ typedef enum {
     RRPB_PROVENANCE_UNIQUE,
     RRPB_PROVENANCE_AMBIGUOUS,
     RRPB_PROVENANCE_CYCLE,
+    RRPB_PROVENANCE_UNRESOLVED, /* one or more upstream boundaries have no known origin */
     RRPB_PROVENANCE_LIMIT,
     RRPB_PROVENANCE_INVALID
 } rrpb_provenance_status;
@@ -42,6 +43,7 @@ typedef struct {
     uint64_t dial_hz;        /* zero if not known or conflicting */
     size_t origins_found;
     size_t visited;
+    size_t unresolved_leaves;
 } rrpb_provenance_result;
 /* Pure, bounded query. No malloc and no graph mutation; caller's snapshot
  * must stay immutable during the query. max_visits 0 uses 4096.
