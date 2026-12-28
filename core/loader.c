@@ -334,8 +334,8 @@ fail:
 
 /* Registration only: the graph owner must explicitly suspend and hand off
  * active instances before retiring an older generation. */
-unsigned rrpb_registry_scan(rrpb_registry *r, const char *directory,
-                            unsigned *rejected) {
+static unsigned registry_scan_prefix(rrpb_registry *r, const char *directory,
+                                     const char *prefix, unsigned *rejected) {
     unsigned count = 0;
     if (rejected) *rejected = 0;
     if (!r || !directory || !g_path_is_absolute(directory) ||
@@ -345,7 +345,7 @@ unsigned rrpb_registry_scan(rrpb_registry *r, const char *directory,
     if (!dir) return 0;
     const char *name;
     while ((name = g_dir_read_name(dir))) {
-        if (!g_str_has_prefix(name, "rrpb-")) continue;
+        if (!g_str_has_prefix(name, prefix)) continue;
         size_t length = strlen(name);
         const char *ext = "." G_MODULE_SUFFIX;
         size_t extlen = strlen(ext);
@@ -383,6 +383,40 @@ unsigned rrpb_registry_scan(rrpb_registry *r, const char *directory,
     }
     g_dir_close(dir);
     return count;
+}
+
+unsigned rrpb_registry_scan(rrpb_registry *r, const char *directory,
+                            unsigned *rejected) {
+    return registry_scan_prefix(r, directory, "rrpb-", rejected);
+}
+
+/* The compatibility ABI passes opaque engine handles directly, including
+ * batches spanning multiple engines. Until worker state is migratable,
+ * pin one selected generation for the entire process. Do not let another
+ * registry scan silently replace a table underneath these handles. */
+static GOnce engine_default_once = G_ONCE_INIT;
+static rrpb_registry *engine_default_registry;
+static rrpb_lease *engine_default_lease;
+static gpointer engine_default_init(gpointer directory) {
+    rrpb_registry *registry = rrpb_registry_new(NULL);
+    if (registry) {
+        unsigned rejected = 0;
+        registry_scan_prefix(registry, directory, "rrpb-engine-", &rejected);
+        rrpb_lease *lease = rrpb_registry_acquire(registry, "rr-core:audio/mixer.mono");
+        const rrpb_engine_api_v1 *api = rrpb_lease_engine(lease);
+        if (api) {
+            engine_default_registry = registry;
+            engine_default_lease = lease;
+            return (gpointer)api;
+        }
+        rrpb_lease_release(lease);
+        rrpb_registry_free(registry);
+    }
+    g_warning("RustyRig native PCM engine unavailable; mixer and resampler execution disabled");
+    return NULL;
+}
+const rrpb_engine_api_v1 *rrpb_engine_default(const char *directory) {
+    return g_once(&engine_default_once, engine_default_init, (gpointer)directory);
 }
 
 size_t rrpb_registry_catalog(rrpb_registry *r,

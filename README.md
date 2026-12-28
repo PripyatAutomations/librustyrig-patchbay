@@ -100,8 +100,10 @@ responsibilities; GStreamer stays in fwdsp.
 clocked mixing, producer FIR conversion, standalone streaming resamplers,
 channel fan-in, and the native I/Q oscillator. The validated engine v1 API
 pins one generation across all related handles and worker callbacks.
-The legacy public audio-engine entry points may delegate to this table;
-callers must not pass a handle across generations. Full live worker-state
+The public audio-engine compatibility entry points delegate to a single
+process-pinned generation selected by rrpb_engine_default(). Missing
+modules return unavailable, with no in-process fallback. Callers must not
+pass a handle across generations. Full live worker-state
 handoff is not implemented by this ABI yet. Do not unload a generation
 while any engine, converter, or callback remains live.
 

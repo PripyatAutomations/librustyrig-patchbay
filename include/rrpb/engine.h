@@ -79,4 +79,10 @@ typedef struct rrpb_engine_api_v1 {
 #undef RRPB_ENGINE_FIELD
 } rrpb_engine_api_v1;
 typedef const rrpb_engine_api_v1 *(*rrpb_engine_entry_v1_fn)(uint32_t version);
+/* Compatibility dispatcher: select the newest valid engine in the first
+ * trusted absolute directory supplied, pin its lease for the process.
+ * Call during graph construction, not for the first time in a PCM worker.
+ * Missing providers return NULL, with no built-in fallback. Live engine
+ * replacement/late activation requires a future quiesced state handoff. */
+const rrpb_engine_api_v1 *rrpb_engine_default(const char *directory);
 #endif

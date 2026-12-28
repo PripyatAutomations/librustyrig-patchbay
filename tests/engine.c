@@ -33,6 +33,15 @@ int main(int argc, char **argv) {
    a->rr_pcm_resampler_free(src);
    rrpb_lease_release(lease);
    rrpb_registry_free(r);
+   char *directory = g_path_get_dirname(argv[1]);
+   char *absolute = g_canonicalize_filename(directory, NULL);
+   const rrpb_engine_api_v1 *shared = rrpb_engine_default(absolute);
+   assert(shared && shared == rrpb_engine_default(absolute));
+   rr_audio_engine_t *default_mix = shared->rr_audio_engine_new(NULL, NULL);
+   assert(default_mix);
+   shared->rr_audio_engine_free(default_mix);
+   g_free(absolute);
+   g_free(directory);
    puts("PASS: loadable native PCM mixer and streaming FIR");
    return 0;
 }
