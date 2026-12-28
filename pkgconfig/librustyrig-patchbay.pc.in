@@ -5,7 +5,7 @@ moduledir=@LIBDIR@/rustyrig/patchbay
 
 Name: librustyrig-patchbay
 Description: RustyRig versioned patchbay modules and graph handoff SDK
-Version: 0.1.0
+Version: 0.1.1
 Requires: gio-2.0 gmodule-2.0
 Libs: -L${libdir} -lrrpb-core
 Cflags: -I${includedir}

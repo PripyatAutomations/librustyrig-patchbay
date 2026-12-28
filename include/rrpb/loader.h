@@ -70,6 +70,27 @@ const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *lease)
 const rrpb_timer_api_v1 *rrpb_lease_timer(const rrpb_lease *lease);
 const rrpb_meter_api_v1 *rrpb_lease_meter(const rrpb_lease *lease);
 const rrpb_generator_api_v1 *rrpb_lease_generator(const rrpb_lease *lease);
+/* Common PCM dispatch. The caller owns a live generation lease and must
+ * serialize instance access (including property writes and telemetry reads)
+ * across the entire logical frame. These functions allocate no memory,
+ * take no locks and never select another provider. On failure, output PCM
+ * is undefined and must not be published as processed audio. Property
+ * writes are ordered, not a transactional configuration API.
+ * Null individual multiport sockets are intentional; a failed call always
+ * clears the active output mask. */
+typedef struct {
+    const char *key;
+    double value;
+} rrpb_pcm_property;
+bool rrpb_pcm_process(const rrpb_lease *lease, void *instance,
+                      const float *in, float *out, size_t frames,
+                      float control, const rrpb_pcm_property *props,
+                      size_t count);
+bool rrpb_multiport_process(const rrpb_lease *lease, void *instance,
+                            const float *const *inputs, uint32_t input_count,
+                            float *const *outputs, uint32_t output_count,
+                            size_t frames, unsigned selected,
+                            uint32_t *active);
 void rrpb_lease_release(rrpb_lease *lease);
 /* Unloads superseded generations with zero outstanding leases, only when
  * can_unload is true. Host must quiesce graph workers and callbacks first.

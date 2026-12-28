@@ -19,7 +19,7 @@ Package: librustyrig-patchbay-dev
 Architecture: any
 Build-Profiles: <!pkg.rrpb.generators-only !pkg.rrpb.meters-only !pkg.rrpb.switches-only !pkg.rrpb.detectors-only !pkg.rrpb.filters-only !pkg.rrpb.core-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.timers-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only>
 Multi-Arch: same
-Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), libglib2.0-dev, ${misc:Depends}
+Depends: librustyrig-patchbay-core (>= 0.1.1), librustyrig-patchbay-core (<< 0.2~), libglib2.0-dev, ${misc:Depends}
 Description: Development SDK for RustyRig patchbay blocks
  Versioned C module ABI, registry headers and linkable core library.
 
