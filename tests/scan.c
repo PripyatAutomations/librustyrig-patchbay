@@ -8,7 +8,7 @@ int main(int argc, char **argv) {
     rrpb_registry *r = rrpb_registry_new(NULL);
     unsigned rejected = 0;
     g_assert_nonnull(r);
-    g_assert_cmpuint(rrpb_registry_scan(r, path, &rejected), ==, 10);
+    g_assert_cmpuint(rrpb_registry_scan(r, path, &rejected), ==, 11);
     g_assert_cmpuint(rejected, ==, 0);
     for (unsigned i = 0; i < 2; i++) {
         rrpb_lease *a = rrpb_registry_acquire(r, "rr-core:audio/squelch");
@@ -22,6 +22,11 @@ int main(int argc, char **argv) {
         rrpb_lease *tone = rrpb_registry_acquire(r, "rr-core:dsp/tone-detector");
         rrpb_lease *output_sw = rrpb_registry_acquire(r, "rr-core:audio/output-switch-1x8");
         rrpb_lease *input_sw = rrpb_registry_acquire(r, "rr-core:audio/input-switch-8x1");
+        rrpb_lease *engine = rrpb_registry_acquire(r, "rr-core:audio/mixer.mono");
+        g_assert_nonnull(engine);
+        g_assert_nonnull(rrpb_lease_engine(engine));
+        g_assert_true((rrpb_lease_capabilities(engine) & RRPB_CAP_ENGINE) != 0);
+        rrpb_lease_release(engine);
         g_assert_nonnull(a);
         g_assert_nonnull(d);
         g_assert_nonnull(l);

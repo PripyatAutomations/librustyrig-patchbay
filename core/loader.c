@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include <rrpb/loader.h>
+#include <rrpb/engine.h>
 #include <glib.h>
 #include <gmodule.h>
 #include <string.h>
@@ -13,6 +14,7 @@ typedef struct {
     const rrpb_timer_api_v1 *timer;
     const rrpb_meter_api_v1 *meter;
     const rrpb_generator_api_v1 *generator;
+    const rrpb_engine_api_v1 *engine;
     char *path;
     unsigned leases;
 } generation;
@@ -58,6 +60,8 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     rrpb_timer_entry_v1_fn timer_entry = NULL;
     rrpb_meter_entry_v1_fn meter_entry = NULL;
     rrpb_generator_entry_v1_fn generator_entry = NULL;
+    rrpb_engine_entry_v1_fn engine_entry = NULL;
+    const rrpb_engine_api_v1 *engine = NULL;
     const rrpb_generator_api_v1 *generator = NULL;
     const rrpb_meter_api_v1 *meter = NULL;
     const rrpb_timer_api_v1 *timer = NULL;
@@ -260,6 +264,33 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
                 set_error(error,"Generator class ID mismatch"); goto fail;
             }
     }
+    if (g_module_symbol(lib, "rrpb_engine_entry_v1", (gpointer *)&engine_entry)) {
+        engine = engine_entry ? engine_entry(RRPB_ENGINE_ABI_VERSION) : NULL;
+        if (!engine || engine->abi_version != RRPB_ENGINE_ABI_VERSION ||
+            engine->size != sizeof(*engine) || !engine->provider_id ||
+            strcmp(engine->provider_id, d->module_id)) {
+            set_error(error, "Invalid native PCM engine ABI"); goto fail;
+        }
+#define RRPB_ENGINE_REQUIRED(ret, name, params, args) \
+        if (!engine->name) { set_error(error, "Missing native PCM engine callback"); goto fail; }
+        RRPB_ENGINE_FUNCTIONS(RRPB_ENGINE_REQUIRED, RRPB_ENGINE_REQUIRED)
+#undef RRPB_ENGINE_REQUIRED
+        const char *classes[] = {
+            "rr-core:audio/mixer.mono", "rr-core:audio/mixer.stereo",
+            "rr-core:audio/resampler", "rr-core:generator/oscillator"
+        };
+        if (d->block_count != G_N_ELEMENTS(classes)) {
+            set_error(error, "Native PCM engine class count mismatch"); goto fail;
+        }
+        for (size_t i = 0; i < d->block_count; i++) {
+            bool found = false;
+            for (size_t j = 0; j < G_N_ELEMENTS(classes); j++)
+                if (!strcmp(d->blocks[i].type_id, classes[j])) found = true;
+            if (!found) {
+                set_error(error, "Native PCM engine class ID mismatch"); goto fail;
+            }
+        }
+    }
     g_mutex_lock(&r->lock);
     for (guint i = 0; i < r->generations->len; i++) {
         generation *old = g_ptr_array_index(r->generations, i);
@@ -291,6 +322,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->timer = timer;
     gen->meter = meter;
     gen->generator = generator;
+    gen->engine = engine;
     gen->path = g_strdup(path);
     g_ptr_array_add(r->generations, gen);
     g_mutex_unlock(&r->lock);
@@ -384,7 +416,7 @@ size_t rrpb_registry_catalog(rrpb_registry *r,
                 g_strlcpy(entry->module_id,g->spec->module_id,
                           sizeof(entry->module_id));
                 entry->generation=g->spec->generation;
-                entry->pcm_runtime=g->runtime != NULL || g->multiport != NULL;
+                entry->pcm_runtime=g->runtime != NULL || g->multiport != NULL || g->engine != NULL;
                 entry->control_runtime=g->control != NULL;
             }
             count++;
@@ -427,7 +459,8 @@ uint32_t rrpb_lease_capabilities(const rrpb_lease *l) {
            (g->multiport ? RRPB_CAP_MULTIPORT : 0u) |
            (g->timer ? RRPB_CAP_TIMER : 0u) |
            (g->meter ? RRPB_CAP_METER : 0u) |
-           (g->generator ? RRPB_CAP_GENERATOR : 0u);
+           (g->generator ? RRPB_CAP_GENERATOR : 0u) |
+           (g->engine ? RRPB_CAP_ENGINE : 0u);
 }
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
     return l ? l->block : NULL;
@@ -440,6 +473,9 @@ const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
 }
 const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *l) {
     return l ? l->gen->multiport : NULL;
+}
+const rrpb_engine_api_v1 *rrpb_lease_engine(const rrpb_lease *l) {
+    return l ? l->gen->engine : NULL;
 }
 const rrpb_generator_api_v1 *rrpb_lease_generator(const rrpb_lease *l) {
     return l ? l->gen->generator : NULL;

@@ -1,1 +1,2 @@
 usr/lib/*/rustyrig/patchbay/rrpb-audio-*.so
+usr/lib/*/rustyrig/patchbay/rrpb-engine-*.so

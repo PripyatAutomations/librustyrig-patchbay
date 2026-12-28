@@ -10,6 +10,7 @@
 #include <rrpb/generator.h>
 typedef struct rrpb_registry rrpb_registry;
 typedef struct rrpb_lease rrpb_lease;
+typedef struct rrpb_engine_api_v1 rrpb_engine_api_v1;
 /* Stable, owned-by-caller copy of the latest available block metadata.
  * No pointer here points into a shared library; safe to show after a reload.
  * Returns the total number of classes, even when capacity is insufficient.
@@ -53,7 +54,8 @@ enum {
     RRPB_CAP_MULTIPORT = 1u << 2,
     RRPB_CAP_TIMER = 1u << 3,
     RRPB_CAP_METER = 1u << 4,
-    RRPB_CAP_GENERATOR = 1u << 5
+    RRPB_CAP_GENERATOR = 1u << 5,
+    RRPB_CAP_ENGINE = 1u << 6
 };
 uint32_t rrpb_lease_capabilities(const rrpb_lease *lease);
 /* NULL for descriptor-only modules. Non-NULL processor callbacks are
@@ -70,6 +72,8 @@ const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *lease)
 const rrpb_timer_api_v1 *rrpb_lease_timer(const rrpb_lease *lease);
 const rrpb_meter_api_v1 *rrpb_lease_meter(const rrpb_lease *lease);
 const rrpb_generator_api_v1 *rrpb_lease_generator(const rrpb_lease *lease);
+/* The engine API table is borrowed until its generation lease is released. */
+const rrpb_engine_api_v1 *rrpb_lease_engine(const rrpb_lease *lease);
 /* Common PCM dispatch. The caller owns a live generation lease and must
  * serialize instance access (including property writes and telemetry reads)
  * across the entire logical frame. These functions allocate no memory,

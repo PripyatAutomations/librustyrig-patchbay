@@ -94,6 +94,17 @@ No module receives TX authorization by virtue of producing PCM or CV.
 Graph ownership, wiring, stable IDs and Local/Remote editor state are host
 responsibilities; GStreamer stays in fwdsp.
 
+## Native PCM engine provider
+
+`rrpb-engine` is an independently loaded DSO in the audio package. It owns
+clocked mixing, producer FIR conversion, standalone streaming resamplers,
+channel fan-in, and the native I/Q oscillator. The validated engine v1 API
+pins one generation across all related handles and worker callbacks.
+The legacy public audio-engine entry points may delegate to this table;
+callers must not pass a handle across generations. Full live worker-state
+handoff is not implemented by this ABI yet. Do not unload a generation
+while any engine, converter, or callback remains live.
+
 ## Executable modules
 
 Run `make test` to build and test the modules. `make test-utility-dsp`
