@@ -241,6 +241,23 @@ not a module dependency. No client/server restart is needed to adopt a new
 compatible generation once the owning graph implements the callback barrier.
 Server execution and all-OS packaging parity are still to be validated.
 
+### Signal-independent switch interface
+
+The optional `rrpb_switch_entry_v1` interface is available on all four
+existing switch classes. It derives one data contract from connected
+upstream pins; all numbered data outputs inherit the same signal ID,
+format, clock and channel count. An empty input set is untyped; conflicting
+input contracts fail without selecting a type from a downstream consumer.
+SELECT is not a data input. The original persisted class IDs and PCM ABI
+are retained; PCM A/B still has its continuous crossfade.
+
+`rrpb_switch_forward()` forwards the original borrowed packet via a
+lease-pinned selection plan. Unselected and Off ports emit nothing.
+The graph host owns socket registration, topology persistence, scheduling,
+selector state, downstream compatibility and TX/PTT authorization. This
+SDK interface alone does not enable non-PCM ports in existing hosts:
+those graph adapters must be migrated before presenting them as supported.
+
 ### Native A/B switches (generation-managed)
 
 The `rrpb.switches` module now owns the previously inline A/B In and

@@ -72,6 +72,19 @@ const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *lease);
 const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *lease);
 /* Signal-independent switch planning, borrowed for the lease lifetime. */
 const rrpb_switch_api_v1 *rrpb_lease_switch(const rrpb_lease *lease);
+/* Forward a single arrival from an upstream data pin. The host retains
+ * its immutable input-contract snapshot and serializes selector state.
+ * Returns true for an intentional drop (Off/unselected) or successful
+ * emission; false for invalid contracts or a rejected downstream call.
+ * The emitted mask includes only accepted deliveries. No payload copies,
+ * locks, allocations, or cached stale values. Never use this packet
+ * adapter in place of the continuous PCM A/B crossfade. */
+bool rrpb_switch_forward(const rrpb_lease *lease,
+                         const rrpb_switch_contract *inputs,uint32_t count,
+                         unsigned input,unsigned selected,bool *select_b,
+                         const rrpb_switch_contract *arrival,
+                         const void *payload,size_t bytes,
+                         rrpb_switch_emit_fn emit,void *user,uint32_t *emitted);
 /* Timer transition API is generation-pinned by the same lease. */
 const rrpb_timer_api_v1 *rrpb_lease_timer(const rrpb_lease *lease);
 const rrpb_meter_api_v1 *rrpb_lease_meter(const rrpb_lease *lease);

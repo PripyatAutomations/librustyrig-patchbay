@@ -160,6 +160,63 @@ static void typed(const rrpb_switch_api_v1 *api,unsigned klass) {
       assert(api->negotiate(c->type_id,in,c->inputs,&out) && out.signal==type);
    }
 }
+typedef struct {
+   unsigned calls, output;
+   const void *payload;
+   size_t bytes;
+   rrpb_switch_contract contract;
+   bool accept;
+} packet_probe;
+static bool record_packet(unsigned output,const rrpb_switch_contract *contract,
+                          const void *payload,size_t bytes,void *user) {
+   packet_probe *p=user;
+   p->calls++;
+   p->output=output;
+   p->contract=*contract;
+   p->payload=payload;
+   p->bytes=bytes;
+   return p->accept;
+}
+static void forward_packets(const rrpb_lease *lease,unsigned klass) {
+   const rrpb_switch_api_v1 *api=rrpb_lease_switch(lease);
+   const rrpb_switch_class *c=&api->classes[klass];
+   /* Binary, scalar and string payloads are all opaque to the switch. */
+   const unsigned char packet[]={0x00,0x80,0xff,0x41,0x00};
+   for (uint32_t sig=1;sig<=12;sig++) {
+      rrpb_switch_contract in[8]={{0}};
+      for (unsigned i=0;i<c->inputs;i++)
+         in[i]=(rrpb_switch_contract){sig,0,0,0};
+      const unsigned n=c->inputs>c->outputs?c->inputs:c->outputs;
+      for (unsigned k=0;k<n;k++) {
+         const unsigned input=c->inputs==1?1:k+1;
+         const unsigned output=c->outputs==1?1:k+1;
+         const unsigned selected=c->ab?(k?1000:0):k+1;
+         packet_probe p={.accept=true};
+         bool b=false;
+         uint32_t mask=UINT32_MAX;
+         assert(rrpb_switch_forward(lease,in,c->inputs,input,selected,&b,
+                  &in[input-1],packet,sizeof(packet),record_packet,&p,&mask));
+         assert(p.calls==1 && p.output==output && p.payload==packet &&
+                p.bytes==sizeof(packet) && p.contract.signal==sig);
+         assert(mask==(1u<<(output-1)));
+         p.calls=0;
+         rrpb_switch_contract wrong=in[input-1]; wrong.signal++;
+         assert(!rrpb_switch_forward(lease,in,c->inputs,input,selected,&b,
+                  &wrong,packet,sizeof(packet),record_packet,&p,&mask));
+         assert(!p.calls && !mask);
+         p.accept=false;
+         assert(!rrpb_switch_forward(lease,in,c->inputs,input,selected,&b,
+                  &in[input-1],packet,sizeof(packet),record_packet,&p,&mask));
+         assert(p.calls==1 && !mask);
+         p.calls=0;
+         if (!c->ab) {
+            assert(rrpb_switch_forward(lease,in,c->inputs,input,0,&b,
+                     &in[input-1],packet,sizeof(packet),record_packet,&p,&mask));
+            assert(!p.calls && !mask);
+         }
+      }
+   }
+}
 int main(int argc,char **argv) {
    assert(argc==2);
    rrpb_registry *registry=rrpb_registry_new(NULL);
@@ -196,6 +253,7 @@ int main(int argc,char **argv) {
       const rrpb_switch_api_v1 *api=rrpb_lease_switch(lease);
       assert(api && api->class_count==4);
       typed(api,i);
+      forward_packets(lease,i);
       rrpb_lease_release(lease);
    }
    rrpb_registry_free(registry);

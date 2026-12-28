@@ -47,4 +47,10 @@ typedef struct {
                  rrpb_switch_plan *plan);
 } rrpb_switch_api_v1;
 typedef const rrpb_switch_api_v1 *(*rrpb_switch_entry_v1_fn)(uint32_t version);
+/* Synchronous borrowed payload. A host's output callback must still
+ * validate the downstream contract and authorize any hardware/PTT sink.
+ * Output is a 1-based stable data-pin ordinal, never the SELECT pin. */
+typedef bool (*rrpb_switch_emit_fn)(unsigned output,
+                                   const rrpb_switch_contract *contract,
+                                   const void *payload,size_t bytes,void *user);
 #endif
