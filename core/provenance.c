@@ -8,7 +8,7 @@ static bool valid(rrpb_provenance_endpoint e) {
 static bool same(rrpb_provenance_endpoint a, rrpb_provenance_endpoint b) {
     return !strcmp(a.node,b.node) && !strcmp(a.port,b.port);
 }
-typedef struct { rrpb_provenance_endpoint e; size_t next_edge; bool entered; } frame;
+typedef struct { rrpb_provenance_endpoint e; size_t next_edge; bool entered, matched_origin, incoming; } frame;
 rrpb_provenance_result rrpb_provenance_trace(
     const rrpb_provenance_edge *edges, size_t edge_count,
     const rrpb_provenance_origin *origins, size_t origin_count,
@@ -32,6 +32,7 @@ rrpb_provenance_result rrpb_provenance_trace(
             for(size_t i=0;i<origin_count;i++) {
                 if(!valid(origins[i].output) || !origins[i].vfo_id ||
                    !*origins[i].vfo_id || !same(f->e,origins[i].output))continue;
+                f->matched_origin=true;
                 ++r.origins_found;
                 if(chosen && strcmp(chosen,origins[i].vfo_id)) {
                     r.status=RRPB_PROVENANCE_AMBIGUOUS;return r;
@@ -48,6 +49,7 @@ rrpb_provenance_result rrpb_provenance_trace(
             const rrpb_provenance_edge *edge=&edges[f->next_edge++];
             if(!valid(edge->source) || !valid(edge->target) ||
                !same(edge->target,f->e)) continue;
+            f->incoming=true;
             bool loop=false;
             for(size_t j=0;j<depth;j++)
                 if(same(stack[j].e,edge->source)) {loop=true;break;}
@@ -57,9 +59,13 @@ rrpb_provenance_result rrpb_provenance_trace(
             descended=true;
             break;
         }
-        if(!descended)--depth;
+        if(!descended) {
+            if(!f->incoming && !f->matched_origin)++r.unresolved_leaves;
+            --depth;
+        }
     }
     if(cycle){r.status=RRPB_PROVENANCE_CYCLE;return r;}
+    if(r.unresolved_leaves){r.status=RRPB_PROVENANCE_UNRESOLVED;return r;}
     if(!chosen)return r;
     r.status=RRPB_PROVENANCE_UNIQUE;
     r.vfo_id=chosen;
