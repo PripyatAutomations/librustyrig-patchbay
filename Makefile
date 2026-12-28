@@ -20,8 +20,8 @@ MODULE_TARGETS = $(foreach m,$(MODULES),$(BUILD)/rrpb-$(m)-$(GENERATION).so) $(i
 all: $(CORE_TARGETS) $(MODULE_TARGETS)
 $(BUILD):
 	mkdir -p $(BUILD)
-$(BUILD)/librrpb-core.so: core/loader.c core/pcm.c core/switch.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/meter.handoff.c core/generator.handoff.c core/watch.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/handoff.h include/rrpb/watch.h include/rrpb/block.runtime.h include/rrpb/engine.h include/rrpb/audio.engine.h include/rrpb/switch.h | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/pcm.c core/switch.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/meter.handoff.c core/generator.handoff.c core/watch.c -o $@ $(PKG_LIBS)
+$(BUILD)/librrpb-core.so: core/loader.c core/pcm.c core/switch.c core/provenance.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/meter.handoff.c core/generator.handoff.c core/watch.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/handoff.h include/rrpb/watch.h include/rrpb/block.runtime.h include/rrpb/engine.h include/rrpb/audio.engine.h include/rrpb/switch.h include/rrpb/provenance.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/pcm.c core/switch.c core/provenance.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/meter.handoff.c core/generator.handoff.c core/watch.c -o $@ $(PKG_LIBS)
 $(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
 	ln -sfn librrpb-core.so $(BUILD)/librrpb-core.so.1
 $(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h include/rrpb/control.h include/rrpb/timer.h include/rrpb/meters.h include/rrpb/generator.h | $(BUILD)
@@ -62,6 +62,8 @@ $(BUILD)/live-reload: tests/live_reload.c include/rrpb/watch.h include/rrpb/hand
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/watch-test: tests/watch.c include/rrpb/watch.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
+$(BUILD)/provenance-test: tests/provenance.c include/rrpb/provenance.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/pcm-execution: tests/pcm_execution.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/rrpb-engine-$(GENERATION).so: blocks/engine/module.c blocks/engine/audio.engine.c include/rrpb/engine.h include/rrpb/audio.engine.h | $(BUILD)
@@ -70,7 +72,8 @@ $(BUILD)/engine-test: tests/engine.c include/rrpb/engine.h $(BUILD)/librrpb-core
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/engine-buffer-test: tests/audio_engine_buffer.c blocks/engine/audio.engine.c include/rrpb/audio.engine.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS) -lm
-test: all $(BUILD)/engine-test $(BUILD)/engine-buffer-test $(BUILD)/pcm-execution $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/timer-handoff $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so $(BUILD)/meter-test $(BUILD)/meter-handoff $(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so $(BUILD)/generator-test $(BUILD)/generator-handoff $(BUILD)/next/rrpb-generators-$(NEXT_GENERATION).so $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
+test: all $(BUILD)/provenance-test $(BUILD)/engine-test $(BUILD)/engine-buffer-test $(BUILD)/pcm-execution $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/timer-handoff $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so $(BUILD)/meter-test $(BUILD)/meter-handoff $(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so $(BUILD)/generator-test $(BUILD)/generator-handoff $(BUILD)/next/rrpb-generators-$(NEXT_GENERATION).so $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
+	./$(BUILD)/provenance-test
 	./$(BUILD)/engine-test ./$(BUILD)/rrpb-engine-$(GENERATION).so
 	./$(BUILD)/engine-test --missing
 	./$(BUILD)/engine-buffer-test
