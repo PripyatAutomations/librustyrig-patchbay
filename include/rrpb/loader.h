@@ -5,6 +5,7 @@
 #include <rrpb/block.runtime.h>
 #include <rrpb/control.h>
 #include <rrpb/pcm.multiport.h>
+#include <rrpb/switch.h>
 #include <rrpb/timer.h>
 #include <rrpb/meters.h>
 #include <rrpb/generator.h>
@@ -55,7 +56,8 @@ enum {
     RRPB_CAP_TIMER = 1u << 3,
     RRPB_CAP_METER = 1u << 4,
     RRPB_CAP_GENERATOR = 1u << 5,
-    RRPB_CAP_ENGINE = 1u << 6
+    RRPB_CAP_ENGINE = 1u << 6,
+    RRPB_CAP_SWITCH = 1u << 7
 };
 uint32_t rrpb_lease_capabilities(const rrpb_lease *lease);
 /* NULL for descriptor-only modules. Non-NULL processor callbacks are
@@ -68,6 +70,8 @@ const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *lease);
 /* Optional multi-input/output PCM executor. As with the v1 processor API,
  * the host must hold a live lease and quiesce callbacks before retirement. */
 const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *lease);
+/* Signal-independent switch planning, borrowed for the lease lifetime. */
+const rrpb_switch_api_v1 *rrpb_lease_switch(const rrpb_lease *lease);
 /* Timer transition API is generation-pinned by the same lease. */
 const rrpb_timer_api_v1 *rrpb_lease_timer(const rrpb_lease *lease);
 const rrpb_meter_api_v1 *rrpb_lease_meter(const rrpb_lease *lease);

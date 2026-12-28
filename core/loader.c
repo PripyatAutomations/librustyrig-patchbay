@@ -15,6 +15,7 @@ typedef struct {
     const rrpb_meter_api_v1 *meter;
     const rrpb_generator_api_v1 *generator;
     const rrpb_engine_api_v1 *engine;
+    const rrpb_switch_api_v1 *switch_api;
     char *path;
     unsigned leases;
 } generation;
@@ -61,6 +62,8 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     rrpb_meter_entry_v1_fn meter_entry = NULL;
     rrpb_generator_entry_v1_fn generator_entry = NULL;
     rrpb_engine_entry_v1_fn engine_entry = NULL;
+    rrpb_switch_entry_v1_fn switch_entry = NULL;
+    const rrpb_switch_api_v1 *switch_api = NULL;
     const rrpb_engine_api_v1 *engine = NULL;
     const rrpb_generator_api_v1 *generator = NULL;
     const rrpb_meter_api_v1 *meter = NULL;
@@ -264,6 +267,33 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
                 set_error(error,"Generator class ID mismatch"); goto fail;
             }
     }
+    if (g_module_symbol(lib, "rrpb_switch_entry_v1", (gpointer *)&switch_entry)) {
+        switch_api = switch_entry ? switch_entry(RRPB_SWITCH_ABI_VERSION) : NULL;
+        if (!switch_api || switch_api->abi_version != RRPB_SWITCH_ABI_VERSION ||
+            switch_api->size != sizeof(*switch_api) || !switch_api->classes ||
+            switch_api->class_count != d->block_count ||
+            !switch_api->negotiate || !switch_api->route) {
+            set_error(error, "Invalid typed switch ABI"); goto fail;
+        }
+        for (size_t i = 0; i < d->block_count; i++) {
+            unsigned found = 0;
+            for (uint32_t j = 0; j < switch_api->class_count; j++) {
+                const rrpb_switch_class *c = &switch_api->classes[j];
+                if (!c->type_id || strcmp(c->type_id, d->blocks[i].type_id)) continue;
+                if (!c->inputs || !c->outputs ||
+                    c->inputs > RRPB_SWITCH_MAX || c->outputs > RRPB_SWITCH_MAX ||
+                    (c->inputs != 1 && c->outputs != 1) ||
+                    (c->ab && (c->inputs > 2 || c->outputs > 2 ||
+                               (c->inputs == 1 && c->outputs == 1)))) {
+                    set_error(error, "Invalid typed switch arity"); goto fail;
+                }
+                found++;
+            }
+            if (found != 1) {
+                set_error(error, "Typed switch class IDs differ from catalog"); goto fail;
+            }
+        }
+    }
     if (g_module_symbol(lib, "rrpb_engine_entry_v1", (gpointer *)&engine_entry)) {
         engine = engine_entry ? engine_entry(RRPB_ENGINE_ABI_VERSION) : NULL;
         if (!engine || engine->abi_version != RRPB_ENGINE_ABI_VERSION ||
@@ -323,6 +353,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->meter = meter;
     gen->generator = generator;
     gen->engine = engine;
+    gen->switch_api = switch_api;
     gen->path = g_strdup(path);
     g_ptr_array_add(r->generations, gen);
     g_mutex_unlock(&r->lock);
@@ -494,7 +525,8 @@ uint32_t rrpb_lease_capabilities(const rrpb_lease *l) {
            (g->timer ? RRPB_CAP_TIMER : 0u) |
            (g->meter ? RRPB_CAP_METER : 0u) |
            (g->generator ? RRPB_CAP_GENERATOR : 0u) |
-           (g->engine ? RRPB_CAP_ENGINE : 0u);
+           (g->engine ? RRPB_CAP_ENGINE : 0u) |
+           (g->switch_api ? RRPB_CAP_SWITCH : 0u);
 }
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
     return l ? l->block : NULL;
@@ -507,6 +539,9 @@ const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
 }
 const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *l) {
     return l ? l->gen->multiport : NULL;
+}
+const rrpb_switch_api_v1 *rrpb_lease_switch(const rrpb_lease *l) {
+    return l ? l->gen->switch_api : NULL;
 }
 const rrpb_engine_api_v1 *rrpb_lease_engine(const rrpb_lease *l) {
     return l ? l->gen->engine : NULL;

@@ -3,6 +3,7 @@
  * per-output publications are owned by the client/server, not this DSO. */
 #include <rrpb/abi.h>
 #include <rrpb/pcm.multiport.h>
+#include <rrpb/switch.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,6 +66,76 @@ static const rrpb_block_descriptor blocks[]={
    {"rr-core:audio/a-b-in","A/B In","Routing",1},
    {"rr-core:audio/a-b-out","A/B Out","Routing",1}
 };
+static const rrpb_switch_class typed_classes[] = {
+   {"rr-core:audio/output-switch-1x8",1,8,false},
+   {"rr-core:audio/input-switch-8x1",8,1,false},
+   {"rr-core:audio/a-b-in",2,1,true},
+   {"rr-core:audio/a-b-out",1,2,true}
+};
+static const rrpb_switch_class *typed_class(const char *id) {
+   if (!id) return NULL;
+   for (unsigned i=0;i<sizeof(typed_classes)/sizeof(typed_classes[0]);i++)
+      if (!strcmp(id,typed_classes[i].type_id)) return &typed_classes[i];
+   return NULL;
+}
+static bool same_contract(const rrpb_switch_contract *a,
+                          const rrpb_switch_contract *b) {
+   return a->signal==b->signal && a->format==b->format &&
+          a->rate==b->rate && a->channels==b->channels;
+}
+static bool sw_negotiate(const char *id,const rrpb_switch_contract *in,
+                         uint32_t count,rrpb_switch_contract *out) {
+   if (!out) return false;
+   const rrpb_switch_class *c=typed_class(id);
+   rrpb_switch_contract common={0};
+   if (!c || !in || count!=c->inputs) { *out=common; return false; }
+   for (unsigned i=0;i<count;i++) {
+      if (!in[i].signal) continue;
+      if (!common.signal) common=in[i];
+      else if (!same_contract(&common,&in[i])) {
+         *out=(rrpb_switch_contract){0};
+         return false;
+      }
+   }
+   *out=common;
+   return true;
+}
+static bool sw_select_b(unsigned selected,bool prev) {
+   return selected>=600u || (selected>400u && prev);
+}
+static bool sw_route(const char *id,const rrpb_switch_contract *in,
+                     uint32_t count,uint32_t valid,unsigned selected,
+                     bool prev_b,rrpb_switch_plan *plan) {
+   if (!plan) return false;
+   *plan=(rrpb_switch_plan){0};
+   const rrpb_switch_class *c=typed_class(id);
+   rrpb_switch_contract contract={0};
+   if (!c || !sw_negotiate(id,in,count,&contract) ||
+       (valid & ~((UINT32_C(1)<<c->inputs)-1u)) ||
+       selected>(c->ab?1000u:(c->inputs>c->outputs?c->inputs:c->outputs)))
+      return false;
+   for (unsigned i=0;i<count;i++)
+      if ((valid & (UINT32_C(1)<<i)) && !in[i].signal) return false;
+   plan->contract=contract;
+   plan->select_b=c->ab && sw_select_b(selected,prev_b);
+   if (!c->ab && !selected) return true;
+   unsigned choice=c->ab ? (unsigned)plan->select_b : selected-1u;
+   unsigned input=c->inputs==1 ? 0u:choice;
+   unsigned output=c->outputs==1 ? 0u:choice;
+   if (valid & (UINT32_C(1)<<input)) {
+      plan->active=UINT32_C(1)<<output;
+      plan->source[output]=input+1u;
+   }
+   return true;
+}
+static const rrpb_switch_api_v1 typed_api={
+   .abi_version=RRPB_SWITCH_ABI_VERSION,.size=sizeof(typed_api),
+   .classes=typed_classes,.class_count=4,
+   .negotiate=sw_negotiate,.route=sw_route
+};
+RRPB_EXPORT const rrpb_switch_api_v1 *rrpb_switch_entry_v1(uint32_t version) {
+   return version==RRPB_SWITCH_ABI_VERSION ? &typed_api:NULL;
+}
 static void *sw_create(const char *type,const rr_block_plugin_instance_v1_t *cfg) {
    if(!type || !cfg || !cfg->instance_id || !*cfg->instance_id ||
       cfg->channels!=1 ||
@@ -100,8 +171,7 @@ static bool sw_process(void *instance,
       *active=0;
       for(unsigned i=0;i<no;i++)
          if(outputs[i])memset(outputs[i],0,frames*sizeof(float));
-      if(selected>=600u)sw->select_b=true;
-      else if(selected<=400u)sw->select_b=false;
+      sw->select_b=sw_select_b(selected,sw->select_b);
       const float change=fminf(1.f,200.f/(float)sw->rate);
       if(sw->kind==3 && !outputs[0])return false;
       if(sw->kind==4 && (!outputs[0] || !outputs[1]))return false;
@@ -131,13 +201,23 @@ static bool sw_process(void *instance,
     * are cleared, but a consumer is live ONLY when its mask bit is set. */
    for(uint32_t k=0;k<noutputs;k++)
       if(outputs[k])memset(outputs[k],0,frames*sizeof(float));
-   if(!selected)return true;
-   const unsigned input=sw->kind==1 ? 0u : selected-1u;
-   const unsigned output=sw->kind==1 ? selected-1u : 0u;
-   if(!inputs[input])return true;
-   if(!outputs[output])return false;
-   memcpy(outputs[output],inputs[input],frames*sizeof(float));
-   *active=UINT32_C(1)<<output;
+   /* Existing PCM API uses the same routing decision as opaque signals.
+    * Its legacy local format token never leaves this adapter. */
+   rrpb_switch_contract contracts[8]={{0}};
+   uint32_t valid=0;
+   for (unsigned i=0;i<ninputs;i++) {
+      contracts[i]=(rrpb_switch_contract){1,1,sw->rate,1};
+      if (inputs[i]) valid|=UINT32_C(1)<<i;
+   }
+   rrpb_switch_plan plan;
+   if (!sw_route(typed_classes[sw->kind-1].type_id,contracts,ninputs,
+                 valid,selected,false,&plan)) return false;
+   for (unsigned i=0;i<noutputs;i++) {
+      if (!plan.source[i]) continue;
+      if (!outputs[i]) return false;
+      memcpy(outputs[i],inputs[plan.source[i]-1],frames*sizeof(float));
+   }
+   *active=plan.active;
    return true;
 }
 static bool sw_save(const void *instance,rr_block_plugin_state_v1_t *state) {

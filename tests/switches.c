@@ -117,6 +117,49 @@ static void ab(const rrpb_pcm_multiport_api_v1_t *api,unsigned klass,
    api->destroy(restored);
    api->destroy(sw);
 }
+static void typed(const rrpb_switch_api_v1 *api,unsigned klass) {
+   const rrpb_switch_class *c=&api->classes[klass];
+   for (uint32_t signal=1;signal<=12;signal++) {
+      rrpb_switch_contract in[8]={{0}},out;
+      rrpb_switch_plan plan;
+      assert(api->negotiate(c->type_id,in,c->inputs,&out) && !out.signal);
+      /* Include graph-defined signals the module has never seen. */
+      uint32_t type=signal==12 ? UINT32_C(0xfeedbeef):signal;
+      for (unsigned i=0;i<c->inputs;i++)
+         in[i]=(rrpb_switch_contract){type,7,44100,1};
+      assert(api->negotiate(c->type_id,in,c->inputs,&out));
+      assert(out.signal==type && out.rate==44100 && out.format==7);
+      const unsigned n=c->inputs>c->outputs?c->inputs:c->outputs;
+      for (unsigned k=0;k<n;k++) {
+         unsigned sel=c->ab?(k?1000:0):k+1;
+         unsigned src=c->inputs==1?0:k,dst=c->outputs==1?0:k;
+         assert(api->route(c->type_id,in,c->inputs,1u<<src,sel,false,&plan));
+         assert(plan.contract.signal==type && plan.active==(1u<<dst));
+         assert(plan.source[dst]==src+1);
+         assert(api->route(c->type_id,in,c->inputs,0,sel,false,&plan));
+         assert(!plan.active && plan.contract.signal==type);
+      }
+      if (!c->ab) {
+         assert(api->route(c->type_id,in,c->inputs,1,0,false,&plan));
+         assert(!plan.active && plan.contract.signal==type);
+      } else {
+         assert(api->route(c->type_id,in,c->inputs,(1u<<c->inputs)-1,500,true,&plan));
+         assert(plan.select_b);
+      }
+      if (c->inputs>1) {
+         in[1].signal=type+1;
+         assert(!api->route(c->type_id,in,c->inputs,1,1,false,&plan));
+         assert(!plan.active && !plan.contract.signal);
+         in[1]=in[0]; in[1].rate=48000;
+         assert(!api->negotiate(c->type_id,in,c->inputs,&out));
+      }
+      memset(in,0,sizeof(in));
+      assert(!api->route(c->type_id,in,c->inputs,1,1,false,&plan));
+      assert(!plan.active);
+      in[0]=(rrpb_switch_contract){type,0,0,0};
+      assert(api->negotiate(c->type_id,in,c->inputs,&out) && out.signal==type);
+   }
+}
 int main(int argc,char **argv) {
    assert(argc==2);
    rrpb_registry *registry=rrpb_registry_new(NULL);
@@ -144,6 +187,15 @@ int main(int argc,char **argv) {
       assert(api && api->class_count==4);
       for(unsigned r=0;r<3;r++)
          ab(api,i,(unsigned[]){16000u,44100u,48000u}[r]);
+      rrpb_lease_release(lease);
+   }
+   for (unsigned i=0;i<4;i++) {
+      rrpb_lease *lease=rrpb_registry_acquire(registry,
+         i==0?ids[0]:i==1?ids[1]:i==2?"rr-core:audio/a-b-in":"rr-core:audio/a-b-out");
+      assert(lease && (rrpb_lease_capabilities(lease)&RRPB_CAP_SWITCH));
+      const rrpb_switch_api_v1 *api=rrpb_lease_switch(lease);
+      assert(api && api->class_count==4);
+      typed(api,i);
       rrpb_lease_release(lease);
    }
    rrpb_registry_free(registry);

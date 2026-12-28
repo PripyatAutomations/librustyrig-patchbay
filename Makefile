@@ -20,7 +20,7 @@ MODULE_TARGETS = $(foreach m,$(MODULES),$(BUILD)/rrpb-$(m)-$(GENERATION).so) $(i
 all: $(CORE_TARGETS) $(MODULE_TARGETS)
 $(BUILD):
 	mkdir -p $(BUILD)
-$(BUILD)/librrpb-core.so: core/loader.c core/pcm.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/meter.handoff.c core/generator.handoff.c core/watch.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/handoff.h include/rrpb/watch.h include/rrpb/block.runtime.h include/rrpb/engine.h include/rrpb/audio.engine.h | $(BUILD)
+$(BUILD)/librrpb-core.so: core/loader.c core/pcm.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/meter.handoff.c core/generator.handoff.c core/watch.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/handoff.h include/rrpb/watch.h include/rrpb/block.runtime.h include/rrpb/engine.h include/rrpb/audio.engine.h include/rrpb/switch.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/pcm.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/meter.handoff.c core/generator.handoff.c core/watch.c -o $@ $(PKG_LIBS)
 $(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
 	ln -sfn librrpb-core.so $(BUILD)/librrpb-core.so.1
@@ -121,7 +121,7 @@ $(BUILD)/rrpb-audio-$(GENERATION).so: blocks/dsp/utility-dsp.c blocks/shared/aud
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared \
 		-DRRPB_UTILITY_FAMILY=1 -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
 		blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
-$(BUILD)/rrpb-switches-$(GENERATION).so: blocks/switches/module.c include/rrpb/pcm.multiport.h include/rrpb/abi.h | $(BUILD)
+$(BUILD)/rrpb-switches-$(GENERATION).so: blocks/switches/module.c include/rrpb/switch.h include/rrpb/pcm.multiport.h include/rrpb/abi.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/switches/module.c -o $@ -lm
 $(BUILD)/rrpb-detectors-$(GENERATION).so: blocks/detectors/module.c blocks/shared/audio.processors.c include/rrpb/audio.processors.h include/rrpb/block.runtime.h include/rrpb/abi.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/detectors/module.c blocks/shared/audio.processors.c -o $@ -lm
@@ -131,12 +131,12 @@ $(BUILD)/rrpb-dsp-$(GENERATION).so: blocks/dsp/utility-dsp.c blocks/shared/audio
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared \
 		-DRRPB_UTILITY_FAMILY=2 -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' \
 		blocks/dsp/utility-dsp.c blocks/shared/audio.processors.c -o $@ -lm
-$(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so: blocks/switches/module.c include/rrpb/pcm.multiport.h
+$(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so: blocks/switches/module.c include/rrpb/switch.h include/rrpb/pcm.multiport.h
 	mkdir -p $(BUILD)/next
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fvisibility=hidden -fPIC -shared -DRRPB_GENERATION=$(NEXT_GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' blocks/switches/module.c -o $@ -lm
 $(BUILD)/multiport-handoff: tests/multiport_handoff.c include/rrpb/handoff.h include/rrpb/pcm.multiport.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) tests/multiport_handoff.c -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
-$(BUILD)/switch-test: tests/switches.c include/rrpb/loader.h include/rrpb/pcm.multiport.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
+$(BUILD)/switch-test: tests/switches.c include/rrpb/loader.h include/rrpb/switch.h include/rrpb/pcm.multiport.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) tests/switches.c -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/test-utility-plugin: tests/utility_plugin.c include/rrpb/block.runtime.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS) -lm
