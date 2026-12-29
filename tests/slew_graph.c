@@ -65,6 +65,15 @@ int main(int argc,char **argv) {
     g_assert_true(rrpb_slew_graph_get(graph,"slew.1",&view));
     g_assert_false(view.valid);
     g_assert_cmpstr(view.input_source,==,"");
+    char *snapshot=rrpb_slew_graph_export(graph);
+    g_assert_nonnull(snapshot);
+    g_assert_true(rrpb_slew_graph_import(graph,snapshot));
+    g_assert_true(rrpb_slew_graph_get(graph,"slew.1",&view));
+    g_assert_false(view.valid);
+    g_assert_cmpfloat(view.config.rise_ms,==,1000.);
+    g_assert_false(rrpb_slew_graph_import(graph,"[slew]\\nversion=99\\n"));
+    g_assert_cmpuint(rrpb_slew_graph_count(graph),==,1);
+    g_free(snapshot);
     g_assert_true(rrpb_slew_graph_remove(graph,"slew.1"));
     g_assert_cmpuint(rrpb_slew_graph_count(graph),==,0);
     rrpb_slew_graph_free(graph);
