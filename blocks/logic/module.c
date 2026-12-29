@@ -144,10 +144,61 @@ static bool signal_process(const char *gate_type, const double *conditions,
     }
     return true;
 }
+/* Stateful per-frame ramp: conditions are sampled once per buffer while
+ * data is processed at stream rate. No allocations, locks or new workers.
+ * A first disabled buffer starts muted instead of leaking a click. */
+static bool signal_process_smooth(const char *kind,const double *controls,
+                                  uint32_t control_count,
+                                  const rrpb_logic_signal_input *in,
+                                  rrpb_logic_signal_output *out,
+                                  rrpb_logic_signal_ramp *ramp,
+                                  uint32_t fade_frames) {
+    if (!ramp) return false;
+    if (!in || !out) return false;
+    if (in->type!=RRPB_LOGIC_PCM_F32 &&
+        in->type!=RRPB_LOGIC_IQ_F32)
+        return signal_process(kind,controls,control_count,in,out);
+    if (!out->data || !in->valid || !in->data || !in->channels ||
+        in->channels>32 ||
+        (in->type==RRPB_LOGIC_IQ_F32 && in->channels!=2) ||
+        in->frames>SIZE_MAX/sizeof(float)/in->channels)
+        return false;
+    const size_t bytes=(size_t)in->frames*in->channels*sizeof(float);
+    out->bytes=0;
+    out->valid=false;
+    if (in->bytes!=bytes || out->capacity<bytes) return false;
+    bool enabled=false;
+    /* On lost/unavailable controls stay fail-closed; do not interpret
+     * missing control data as LOW to flip NAND, NOR or NOT open. */
+    if (!signal_condition(kind,controls,control_count,&enabled))
+        enabled=false;
+    const float target=enabled ? 1.f : 0.f;
+    float gain=ramp->initialized ? ramp->gain : target;
+    if (!isfinite(gain) || gain<0.f || gain>1.f) gain=0.f;
+    const float step=fade_frames ? 1.f/(float)fade_frames : 1.f;
+    /* byte-level memmove is only valid for exact unity, and zero is
+     * intentional continuous PCM, not a disconnected graph edge. */
+    const float *src=in->data;
+    float *dst=out->data;
+    for (uint32_t frame=0;frame<in->frames;frame++) {
+        if (gain<target) gain=fminf(target,gain+step);
+        else if (gain>target) gain=fmaxf(target,gain-step);
+        for(uint32_t ch=0;ch<in->channels;ch++) {
+            const size_t index=(size_t)frame*in->channels+ch;
+            dst[index]=src[index]*gain;
+        }
+    }
+    ramp->gain=gain;
+    ramp->initialized=true;
+    out->bytes=bytes;
+    out->valid=true;
+    return true;
+}
 static const rrpb_logic_signal_api_v1 signal_api={
     .size=sizeof(rrpb_logic_signal_api_v1),
     .abi_version=RRPB_LOGIC_SIGNAL_ABI_VERSION,
-    .process=signal_process
+    .process=signal_process,
+    .process_smooth=signal_process_smooth
 };
 RRPB_EXPORT const rrpb_logic_signal_api_v1 *
 rrpb_logic_signal_entry_v1(uint32_t version) {
