@@ -33,6 +33,13 @@ typedef struct {
     bool valid;
 } rrpb_logic_signal_output;
 
+/* Host-owned per-instance ramp state; reset on graph reconfiguration,
+ * but preserve across successive PCM buffers and module hot replacement. */
+typedef struct {
+    float gain;
+    bool initialized;
+} rrpb_logic_signal_ramp;
+
 typedef struct {
     uint32_t size, abi_version;
     /* Evaluate this gate's normal Boolean controls (0..10 V, 5 V
@@ -46,6 +53,15 @@ typedef struct {
                     uint32_t control_count,
                     const rrpb_logic_signal_input *in,
                     rrpb_logic_signal_output *out);
+    /* Smooth PCM/IQ gating, with fade_frames computed from the negotiated
+     * stream rate (e.g. 5 ms at 44.1 or 48 kHz). No fixed clock assumed.
+     * Frame boundaries and interleaved channel pairs remain intact. */
+    bool (*process_smooth)(const char *gate_type, const double *controls,
+                           uint32_t control_count,
+                           const rrpb_logic_signal_input *in,
+                           rrpb_logic_signal_output *out,
+                           rrpb_logic_signal_ramp *ramp,
+                           uint32_t fade_frames);
 } rrpb_logic_signal_api_v1;
 
 typedef const rrpb_logic_signal_api_v1 *
