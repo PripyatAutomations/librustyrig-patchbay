@@ -12,7 +12,7 @@ GENERATION ?= $(shell date -u +%Y%m%d)01
 REVISION ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 NEXT_GENERATION := $(shell expr $(GENERATION) + 1)
 MODULE_DIR = $(LIBDIR)/rustyrig/patchbay
-MODULES ?= logic routing slew timers meters generators audio dsp filters detectors switches
+MODULES ?= logic routing slew tx-sequence timers meters generators audio dsp filters detectors switches
 BUILD_CORE ?= 1
 INSTALL_DEV ?= 1
 CORE_TARGETS = $(if $(filter 1,$(BUILD_CORE)),$(BUILD)/librrpb-core.so.1)
@@ -24,7 +24,7 @@ $(BUILD)/librrpb-core.so: core/loader.c core/pcm.c core/switch.c core/provenance
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/pcm.c core/switch.c core/provenance.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/slew.handoff.c core/meter.handoff.c core/generator.handoff.c core/watch.c -o $@ $(PKG_LIBS)
 $(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
 	ln -sfn librrpb-core.so $(BUILD)/librrpb-core.so.1
-$(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h include/rrpb/control.h include/rrpb/slew.h include/rrpb/timer.h include/rrpb/meters.h include/rrpb/generator.h | $(BUILD)
+$(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h include/rrpb/control.h include/rrpb/slew.h include/rrpb/tx.sequence.h include/rrpb/timer.h include/rrpb/meters.h include/rrpb/generator.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' $< -o $@ -lm
 $(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
