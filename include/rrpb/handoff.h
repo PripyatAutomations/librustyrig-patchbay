@@ -81,6 +81,17 @@ typedef struct {
 int rrpb_timer_handoff(rrpb_registry *registry, rrpb_live_timer *nodes,
                        size_t count, const rrpb_graph_barrier *barrier,
                        char **error);
+/* Slew state and configuration are graph-owned, never serialized as active
+ * hardware permissions. A quiescence barrier preserves a running ramp. */
+typedef struct {
+    const char *type_id;
+    rrpb_lease *lease;
+    rrpb_slew_state_v1 state;
+    rrpb_slew_config_v1 config;
+} rrpb_live_slew;
+int rrpb_slew_handoff(rrpb_registry *registry,rrpb_live_slew *nodes,
+                      size_t count,const rrpb_graph_barrier *barrier,
+                      char **error);
 /* Stateless measurement provider. A graph owner holds exactly one lease
  * per live meter (or shares a pinned lease if callbacks are serialized).
  * Preserve graph-owned measurement snapshots, source subscriptions and UI. */
