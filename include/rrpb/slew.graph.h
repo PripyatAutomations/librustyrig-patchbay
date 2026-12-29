@@ -33,6 +33,13 @@ bool rrpb_slew_graph_property(rrpb_slew_graph *graph,const char *id,
 bool rrpb_slew_graph_get(const rrpb_slew_graph *graph,const char *id,
                          rrpb_slew_view *out);
 size_t rrpb_slew_graph_count(const rrpb_slew_graph *graph);
+/* Keyfile v1; stores only stable IDs, connected source and five properties.
+ * Active output and timer state are never serialized. The importer validates
+ * an entire replacement before swapping; a failure preserves the old graph.
+ * Import is an owner-thread operation, not an audio callback. */
+char *rrpb_slew_graph_export(const rrpb_slew_graph *graph);
+bool rrpb_slew_graph_import(rrpb_slew_graph *graph,const char *serialized);
+
 /* A host invokes this on its serialized monotonic control scheduler.
  * Graph ticks MUST continue while a ramp is in progress, even if the input
  * value stays unchanged. Changes to wires/properties and ticks are serialized.
