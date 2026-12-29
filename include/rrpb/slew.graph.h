@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef RRPB_SLEW_GRAPH_H
 #define RRPB_SLEW_GRAPH_H
-#include <rrpb/loader.h>
+#include <rrpb/handoff.h>
 /* Host-neutral scheduled slew nodes. Local and Remote own their typed wires,
  * persist node identities/properties and authorize any hardware sinks.
  * This adapter never invents a wire or silently bypasses a missing module.
