@@ -156,3 +156,66 @@ int rrpb_slew_graph_reload(rrpb_slew_graph *g,
         g->nodes[i].lease=live[i].lease;
     return updated;
 }
+
+char *rrpb_slew_graph_export(const rrpb_slew_graph *g) {
+    if(!g)return NULL;
+    GKeyFile *kf=g_key_file_new();
+    g_key_file_set_integer(kf,"slew","version",1);
+    g_key_file_set_integer(kf,"slew","count",(int)g->count);
+    for(size_t i=0;i<g->count;i++) {
+        const rrpb_slew_view *v=&g->nodes[i].view;
+        char group[40];
+        g_snprintf(group,sizeof(group),"node.%zu",i);
+        g_key_file_set_string(kf,group,"id",v->id);
+        g_key_file_set_string(kf,group,"source",v->input_source);
+        g_key_file_set_double(kf,group,"rise_ms",v->config.rise_ms);
+        g_key_file_set_double(kf,group,"fall_ms",v->config.fall_ms);
+        g_key_file_set_double(kf,group,"minimum",v->config.minimum);
+        g_key_file_set_double(kf,group,"maximum",v->config.maximum);
+        g_key_file_set_double(kf,group,"safe_value",v->config.safe_value);
+    }
+    char *data=g_key_file_to_data(kf,NULL,NULL);
+    g_key_file_unref(kf);
+    return data;
+}
+bool rrpb_slew_graph_import(rrpb_slew_graph *g,const char *serialized) {
+    if(!g || !serialized || strlen(serialized)>131072)return false;
+    GKeyFile *kf=g_key_file_new();
+    GError *error=NULL;
+    bool ok=g_key_file_load_from_data(kf,serialized,-1,G_KEY_FILE_NONE,&error);
+    int version=0,count=0;
+    if(ok)version=g_key_file_get_integer(kf,"slew","version",&error);
+    if(ok && !error)count=g_key_file_get_integer(kf,"slew","count",&error);
+    if(error || version!=1 || count<0 || count>MAX_SLEW_NODES)ok=false;
+    rrpb_slew_graph *next=ok?rrpb_slew_graph_new(g->registry):NULL;
+    if(!next)ok=false;
+    for(int i=0;ok && i<count;i++) {
+        char group[40];g_snprintf(group,sizeof(group),"node.%d",i);
+        char *id=g_key_file_get_string(kf,group,"id",&error);
+        char *source=!error?g_key_file_get_string(kf,group,"source",&error):NULL;
+        rrpb_slew_config_v1 c={.size=sizeof(c)};
+        if(!error)c.rise_ms=g_key_file_get_double(kf,group,"rise_ms",&error);
+        if(!error)c.fall_ms=g_key_file_get_double(kf,group,"fall_ms",&error);
+        if(!error)c.minimum=g_key_file_get_double(kf,group,"minimum",&error);
+        if(!error)c.maximum=g_key_file_get_double(kf,group,"maximum",&error);
+        if(!error)c.safe_value=g_key_file_get_double(kf,group,"safe_value",&error);
+        if(error || !id || !source ||
+           !rrpb_slew_graph_add(next,id,&c) ||
+           !rrpb_slew_graph_connect(next,id,source))ok=false;
+        g_free(id);g_free(source);
+    }
+    if(ok) {
+        /* All leases are validated before the swap. A restored output
+         * is initially invalid even when a saved input exists. */
+        for(size_t i=0;i<g->count;i++)
+            rrpb_lease_release(g->nodes[i].lease);
+        g->count=next->count;
+        memcpy(g->nodes,next->nodes,
+               next->count*sizeof(next->nodes[0]));
+        next->count=0; /* leases now owned by g */
+    }
+    rrpb_slew_graph_free(next);
+    g_clear_error(&error);
+    g_key_file_unref(kf);
+    return ok;
+}
