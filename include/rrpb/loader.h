@@ -4,6 +4,7 @@
 #include <rrpb/abi.h>
 #include <rrpb/block.runtime.h>
 #include <rrpb/control.h>
+#include <rrpb/logic.signal.h>
 #include <rrpb/pcm.multiport.h>
 #include <rrpb/switch.h>
 #include <rrpb/timer.h>
@@ -61,7 +62,8 @@ enum {
     RRPB_CAP_ENGINE = 1u << 6,
     RRPB_CAP_SWITCH = 1u << 7,
     RRPB_CAP_SLEW = 1u << 8,
-    RRPB_CAP_TX_SEQUENCE = 1u << 9
+    RRPB_CAP_TX_SEQUENCE = 1u << 9,
+    RRPB_CAP_LOGIC_SIGNAL = 1u << 10
 };
 uint32_t rrpb_lease_capabilities(const rrpb_lease *lease);
 /* NULL for descriptor-only modules. Non-NULL processor callbacks are
@@ -71,6 +73,8 @@ const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *lease);
 /* Headless logic/routing operator API. Always access through a live lease;
  * the module may be superseded but must not be unloaded while evaluated. */
 const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *lease);
+/* Typed execution on the same gate block IDs, pinned to this generation. */
+const rrpb_logic_signal_api_v1 *rrpb_lease_logic_signal(const rrpb_lease *lease);
 /* Optional multi-input/output PCM executor. As with the v1 processor API,
  * the host must hold a live lease and quiesce callbacks before retirement. */
 const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *lease);
