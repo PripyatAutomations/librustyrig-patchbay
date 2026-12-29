@@ -126,8 +126,10 @@ static bool signal_process(const char *gate_type, const double *conditions,
             in->frames>SIZE_MAX/sizeof(float)/in->channels) return false;
         size_t bytes=(size_t)in->frames*in->channels*sizeof(float);
         if (in->bytes!=bytes || out->capacity<bytes) return false;
-        if (enabled) memmove(out->data,in->data,bytes);
-        else memset(out->data,0,bytes);
+        if (bytes) {
+            if (enabled) memmove(out->data,in->data,bytes);
+            else memset(out->data,0,bytes);
+        }
         out->valid=true;
         out->bytes=bytes;
         return true;
@@ -136,7 +138,7 @@ static bool signal_process(const char *gate_type, const double *conditions,
         return false;
     if (enabled) {
         if (out->capacity<in->bytes) return false;
-        memmove(out->data,in->data,in->bytes);
+        if (in->bytes) memmove(out->data,in->data,in->bytes);
         out->valid=true;
         out->bytes=in->bytes;
     }
