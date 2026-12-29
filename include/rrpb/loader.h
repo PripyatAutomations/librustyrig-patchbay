@@ -8,6 +8,7 @@
 #include <rrpb/switch.h>
 #include <rrpb/timer.h>
 #include <rrpb/slew.h>
+#include <rrpb/tx.sequence.h>
 #include <rrpb/meters.h>
 #include <rrpb/generator.h>
 typedef struct rrpb_registry rrpb_registry;
@@ -59,7 +60,8 @@ enum {
     RRPB_CAP_GENERATOR = 1u << 5,
     RRPB_CAP_ENGINE = 1u << 6,
     RRPB_CAP_SWITCH = 1u << 7,
-    RRPB_CAP_SLEW = 1u << 8
+    RRPB_CAP_SLEW = 1u << 8,
+    RRPB_CAP_TX_SEQUENCE = 1u << 9
 };
 uint32_t rrpb_lease_capabilities(const rrpb_lease *lease);
 /* NULL for descriptor-only modules. Non-NULL processor callbacks are
@@ -91,6 +93,7 @@ bool rrpb_switch_forward(const rrpb_lease *lease,
 const rrpb_timer_api_v1 *rrpb_lease_timer(const rrpb_lease *lease);
 /* Independent per-instance state retained by the Local or Remote host. */
 const rrpb_slew_api_v1 *rrpb_lease_slew(const rrpb_lease *lease);
+const rrpb_tx_sequence_api_v1 *rrpb_lease_tx_sequence(const rrpb_lease *lease);
 const rrpb_meter_api_v1 *rrpb_lease_meter(const rrpb_lease *lease);
 const rrpb_generator_api_v1 *rrpb_lease_generator(const rrpb_lease *lease);
 /* The engine API table is borrowed until its generation lease is released. */
