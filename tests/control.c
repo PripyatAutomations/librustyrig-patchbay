@@ -38,6 +38,24 @@ int main(int argc, char **argv) {
     const rrpb_control_api_v1 *a = rrpb_lease_control(logic);
     const rrpb_control_api_v1 *b = rrpb_lease_control(routing);
     g_assert_nonnull(a); g_assert_nonnull(b);
+    /* Typed execution lives on the same leased AND block, not a
+     * separately registered signal-gate family. */
+    g_assert_true(rrpb_lease_capabilities(logic) & RRPB_CAP_LOGIC_SIGNAL);
+    g_assert_null(rrpb_lease_logic_signal(routing));
+    const rrpb_logic_signal_api_v1 *signal=rrpb_lease_logic_signal(logic);
+    g_assert_nonnull(signal);
+    float samples[]={0.25f,-0.25f}, muted[]={1.f,1.f};
+    const rrpb_logic_signal_input pcm={
+        RRPB_LOGIC_PCM_F32,1,2,samples,sizeof(samples),true};
+    rrpb_logic_signal_output output={muted,sizeof(muted),0,false};
+    g_assert_true(signal->process("gate:AND",(double[]){0},1,&pcm,&output));
+    g_assert_true(output.valid);
+    g_assert_cmpfloat(muted[0],==,0.f);
+    g_assert_cmpfloat(muted[1],==,0.f);
+    g_assert_true(signal->process("gate:AND",(double[]){10},1,&pcm,&output));
+    g_assert_cmpfloat(muted[0],==,samples[0]);
+    g_assert_cmpfloat(muted[1],==,samples[1]);
+
     g_assert_cmpuint(a->class_count, ==, 9);
     g_assert_cmpuint(b->class_count, ==, 1);
     const double high[] = {10, 10}, mix[] = {10, 0}, mid[] = {5};
