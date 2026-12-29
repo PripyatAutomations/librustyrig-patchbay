@@ -46,6 +46,8 @@ $(BUILD)/timer-test: tests/timers.c include/rrpb/timer.h $(BUILD)/librrpb-core.s
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/tx-sequence-test: tests/tx_sequence.c include/rrpb/tx.sequence.h $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-tx-sequence-$(GENERATION).so | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS) -lm
+$(BUILD)/slew-graph-test: tests/slew_graph.c include/rrpb/slew.graph.h $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-slew-$(GENERATION).so | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/slew-test: tests/slew.c include/rrpb/slew.h $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-slew-$(GENERATION).so | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/control-test: tests/control.c include/rrpb/control.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
@@ -76,8 +78,9 @@ $(BUILD)/engine-test: tests/engine.c include/rrpb/engine.h $(BUILD)/librrpb-core
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/engine-buffer-test: tests/audio_engine_buffer.c blocks/engine/audio.engine.c include/rrpb/audio.engine.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS) -lm
-test: all $(BUILD)/tx-sequence-test $(BUILD)/slew-test $(BUILD)/provenance-test $(BUILD)/engine-test $(BUILD)/engine-buffer-test $(BUILD)/pcm-execution $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/timer-handoff $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so $(BUILD)/meter-test $(BUILD)/meter-handoff $(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so $(BUILD)/generator-test $(BUILD)/generator-handoff $(BUILD)/next/rrpb-generators-$(NEXT_GENERATION).so $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
+test: all $(BUILD)/slew-graph-test $(BUILD)/tx-sequence-test $(BUILD)/slew-test $(BUILD)/provenance-test $(BUILD)/engine-test $(BUILD)/engine-buffer-test $(BUILD)/pcm-execution $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/timer-handoff $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so $(BUILD)/meter-test $(BUILD)/meter-handoff $(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so $(BUILD)/generator-test $(BUILD)/generator-handoff $(BUILD)/next/rrpb-generators-$(NEXT_GENERATION).so $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
 	./$(BUILD)/tx-sequence-test ./$(BUILD)/rrpb-tx-sequence-$(GENERATION).so
+	./$(BUILD)/slew-graph-test ./$(BUILD)/rrpb-slew-$(GENERATION).so
 	./$(BUILD)/slew-test ./$(BUILD)/rrpb-slew-$(GENERATION).so
 	./$(BUILD)/provenance-test
 	./$(BUILD)/engine-test ./$(BUILD)/rrpb-engine-$(GENERATION).so
