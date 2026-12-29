@@ -1,8 +1,12 @@
 # Slew Limiter — shared native CV provider
 
-Status: native module and generation-pinned ABI implemented. The Local and
-Remote **graph host adapters and placement UI are not yet connected**. This
-module must not be advertised as a working graph node until those are done.
+Status: native provider, shared scheduled graph adapter, Local/Remote
+placement and properties, script bindings and graph save/restore are
+implemented on the source repositories' `v1.2.1-pre` branches.
+**Builds, runtime tests and real-radio verification have not run.**
+Local uses the existing client control graph; Remote uses rrserver's
+revisioned routing document and 25 ms server control scheduler.
+Hardware PTT policy remains separate and cannot be inferred from CV.
 
 Type ID: `control:slew` (category Controls, label Slew Limiter).
 Stable typed CV pins: `IN` → `OUT`, numerical 0–10 V.
@@ -32,25 +36,41 @@ them across hot module generation swaps under a quiescence barrier using
 `rrpb_slew_handoff`. Never persist an asserted hardware permission or
 in-flight scheduler state.
 
-## Remaining host integration (required for a usable block)
+## Local use
 
-Both Local and Remote must use the **same** module and schema:
+In Local Routing, Add → Controls → Slew Limiter (CV), click to place,
+wire a scalar control source to CV IN and consumers to CV OUT.
+Properties exposes Rise time and Fall time, in milliseconds.
+RustyScript can create a block with `routing.logic.create("SLEW")`
+and update its timing via `routing.logic.slew(id,rise_ms,fall_ms)`.
+The graph persists block position, timing and wire identities.
+No active ramp state is restored after restart.
 
-1. Register a real `control:slew` typed graph node with one CV input and
-   one CV output; persist block ID, position, wires and the five properties.
-2. Schedule each instance from the host's control execution loop, including
-   while input holds steady and output is still approaching target.
-3. Use one property descriptor for both GTK editors and scripts; expose
-   `rise_ms`/`fall_ms` via existing properties and scripting mutation APIs.
-4. Publish live `IN`, `OUT`, `BUSY`/ramping telemetry (BUSY may be metadata
-   rather than an extra pin) to Local and Remote graph snapshots.
-5. On delete/unload/disconnect: mark output invalid, stop scheduling and
-   release the lease. Preserve saved configuration, not active state, on
-   restart. No default auto-wiring or bypass on missing module.
-6. Add graph integration tests for Local and Remote, rate changes, hot
-   replacement, null/invalid CV, and changes made via properties/scripts.
-   The slew limiter does **not** authorize PTT or replace a hardware
-   interlock.
+## Remote use
 
-Until all six are delivered, there is no placeable Slew Limiter in the
-Local/Remote Add menu. Do not silently implement a legacy local fallback.
+In Remote Routing, Add → Controls → CV Source (script-controlled) and
+Slew Limiter (CV), then wire CV Source OUT to Slew CV IN. Apply the
+revisioned document to the selected rrserver. Set a source with
+`routing.server.selector.cv("cv.source.1",0,10)`; the server advances
+the slew every 25 ms, even with a steady target. Its output can be
+assigned as the CV source of a trunk selector.
+Update active rise/fall timing via
+`routing.server.slew.set("slew.1",1000,1500)`, or use the block's
+Properties dialog and Apply to save the graph.
+The server rejects forged script writes to a managed Slew output.
+
+Both patchbays share exactly the same native slew operator and
+safe handling of missing/invalid input; neither implementation is a
+second JavaScript or GTK algorithm.
+
+## Verification and limitations
+
+The native module and shared adapter have added tests for ramp direction,
+speed, invalid source, clock regression, property validation, graph restore
+and rollback, but the suite has **not been executed**. Client/server
+integration and installation still need a rebuild and tester validation.
+The UI exposes the principal rise/fall controls; the provider's additional
+`minimum`, `maximum` and `safe_value` capabilities remain available in
+the C ABI but are not yet wired into both property dialogs.
+This block is not a hardware TX interlock, and may not be treated as a
+substitute for backend PTT watchdogs.
