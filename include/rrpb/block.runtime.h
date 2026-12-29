@@ -20,6 +20,10 @@
  * Previous 320-frame cap silently rejected 44.1/48 kHz graph blocks.
  * This expands a bound only; the ABI struct layout remains unchanged. */
 #define RR_BLOCK_PLUGIN_MAX_PROCESS_FRAMES 960u
+/* Also exposed by legacy librustyrig/block.plugin.h. The shared guard
+ * prevents duplicate declarations when both public headers are included. */
+#ifndef RR_BLOCK_PLUGIN_ABI_V1_TYPES_DEFINED
+#define RR_BLOCK_PLUGIN_ABI_V1_TYPES_DEFINED 1
 typedef enum {
    RR_BLOCK_PLUGIN_PCM_F32=1,
    RR_BLOCK_PLUGIN_NUMBER=2,
@@ -70,4 +74,5 @@ typedef struct {
  * Validate ABI, callback table, type/port identities and version before use. */
 typedef const rr_block_plugin_api_v1_t *
    (*rr_block_plugin_entry_v1_fn)(uint32_t requested_abi);
+#endif /* RR_BLOCK_PLUGIN_ABI_V1_TYPES_DEFINED */
 #endif
