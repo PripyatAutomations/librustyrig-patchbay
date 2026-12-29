@@ -10,6 +10,7 @@ typedef struct {
     const rrpb_module_descriptor *spec;
     const rr_block_plugin_api_v1_t *runtime;
     const rrpb_control_api_v1 *control;
+    const rrpb_logic_signal_api_v1 *logic_signal;
     const rrpb_pcm_multiport_api_v1_t *multiport;
     const rrpb_timer_api_v1 *timer;
     const rrpb_slew_api_v1 *slew;
@@ -59,6 +60,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     rrpb_module_query_fn query = NULL;
     rr_block_plugin_entry_v1_fn entry = NULL;
     rrpb_control_entry_v1_fn control_entry = NULL;
+    rrpb_logic_signal_entry_v1_fn signal_entry = NULL;
     rrpb_pcm_multiport_entry_v1_fn multiport_entry = NULL;
     rrpb_timer_entry_v1_fn timer_entry = NULL;
     rrpb_slew_entry_v1_fn slew_entry = NULL;
@@ -75,6 +77,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     const rrpb_slew_api_v1 *slew = NULL;
     const rrpb_tx_sequence_api_v1 *tx_sequence = NULL;
     const rrpb_control_api_v1 *control = NULL;
+    const rrpb_logic_signal_api_v1 *logic_signal = NULL;
     const rrpb_pcm_multiport_api_v1_t *multiport = NULL;
     const rr_block_plugin_api_v1_t *runtime = NULL;
     const rrpb_module_descriptor *d;
@@ -169,6 +172,22 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
             }
             if(!matched) {
                 set_error(error,"Control class IDs differ from catalog"); goto fail;
+            }
+        }
+    }
+    if (g_module_symbol(lib, "rrpb_logic_signal_entry_v1",
+                        (gpointer *)&signal_entry)) {
+        logic_signal=signal_entry ?
+            signal_entry(RRPB_LOGIC_SIGNAL_ABI_VERSION) : NULL;
+        if (!logic_signal || logic_signal->size != sizeof(*logic_signal) ||
+            logic_signal->abi_version != RRPB_LOGIC_SIGNAL_ABI_VERSION ||
+            !logic_signal->process || !control) {
+            set_error(error,"Invalid typed logic signal ABI"); goto fail;
+        }
+        for (size_t i=0;i<d->block_count;i++) {
+            const char *id=d->blocks[i].type_id;
+            if (strncmp(id,"gate:",5) && strcmp(id,"true") && strcmp(id,"false")) {
+                set_error(error,"Typed logic API on non-logic module"); goto fail;
             }
         }
     }
@@ -382,6 +401,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->spec = d;
     gen->runtime = runtime;
     gen->control = control;
+    gen->logic_signal = logic_signal;
     gen->multiport = multiport;
     gen->timer = timer;
     gen->slew = slew;
@@ -564,7 +584,8 @@ uint32_t rrpb_lease_capabilities(const rrpb_lease *l) {
            (g->engine ? RRPB_CAP_ENGINE : 0u) |
            (g->switch_api ? RRPB_CAP_SWITCH : 0u) |
            (g->slew ? RRPB_CAP_SLEW : 0u) |
-           (g->tx_sequence ? RRPB_CAP_TX_SEQUENCE : 0u);
+           (g->tx_sequence ? RRPB_CAP_TX_SEQUENCE : 0u) |
+           (g->logic_signal ? RRPB_CAP_LOGIC_SIGNAL : 0u);
 }
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
     return l ? l->block : NULL;
@@ -601,6 +622,9 @@ const rrpb_timer_api_v1 *rrpb_lease_timer(const rrpb_lease *l) {
 }
 const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *l) {
     return l ? l->gen->control : NULL;
+}
+const rrpb_logic_signal_api_v1 *rrpb_lease_logic_signal(const rrpb_lease *l) {
+    return l ? l->gen->logic_signal : NULL;
 }
 void rrpb_lease_release(rrpb_lease *l) {
     if (!l) return;
