@@ -29,6 +29,12 @@ typedef struct {
     const char *type_id;
     const char *input_port;  /* IN: one numeric CV */
     const char *output_port; /* OUT: one numeric CV */
+    /* Property surface shared by Local/Remote dialogs and RustyScript:
+     * rise_ms, fall_ms, minimum, maximum, safe_value.
+     * Updates are validated atomically; invalid edits leave state unchanged. */
+    void (*defaults)(rrpb_slew_config_v1 *settings);
+    bool (*property_set)(rrpb_slew_config_v1 *settings,
+                         const char *name,double value);
     bool (*configure)(const rrpb_slew_config_v1 *settings);
     void (*reset)(rrpb_slew_state_v1 *state);
     /* Invalid input clears history and returns valid=false. A fresh valid
