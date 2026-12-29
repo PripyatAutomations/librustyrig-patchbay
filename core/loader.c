@@ -244,6 +244,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
             slew->abi_version!=RRPB_SLEW_ABI_VERSION ||
             !slew->provider_id || strcmp(slew->provider_id,d->module_id) ||
             !slew->type_id || !slew->input_port || !slew->output_port ||
+            !slew->defaults || !slew->property_set ||
             !slew->configure || !slew->reset || !slew->step ||
             d->block_count!=1 ||
             strcmp(d->blocks[0].type_id,slew->type_id)) {
