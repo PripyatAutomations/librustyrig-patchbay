@@ -18,6 +18,27 @@ static bool valid_config(const rrpb_slew_config_v1 *c) {
            c->maximum<=10. && isfinite(c->safe_value) &&
            c->safe_value>=c->minimum && c->safe_value<=c->maximum;
 }
+static void slew_defaults(rrpb_slew_config_v1 *c) {
+    if(!c)return;
+    *c=(rrpb_slew_config_v1){.size=sizeof(*c),
+       .rise_ms=500.,.fall_ms=500.,
+       .minimum=0.,.maximum=10.,.safe_value=0.};
+}
+static bool slew_property_set(rrpb_slew_config_v1 *c,
+                              const char *name,double value) {
+    if(!c || !name || !isfinite(value) || !valid_config(c))
+        return false;
+    rrpb_slew_config_v1 next=*c;
+    if(!strcmp(name,"rise_ms"))next.rise_ms=value;
+    else if(!strcmp(name,"fall_ms"))next.fall_ms=value;
+    else if(!strcmp(name,"minimum"))next.minimum=value;
+    else if(!strcmp(name,"maximum"))next.maximum=value;
+    else if(!strcmp(name,"safe_value"))next.safe_value=value;
+    else return false;
+    if(!valid_config(&next))return false;
+    *c=next;
+    return true;
+}
 static void slew_reset(rrpb_slew_state_v1 *s) {
     if(!s)return;
     memset(s,0,sizeof(*s));
@@ -73,6 +94,8 @@ static const rrpb_slew_api_v1 api={
     .type_id=RRPB_SLEW_TYPE,
     .input_port="IN",
     .output_port="OUT",
+    .defaults=slew_defaults,
+    .property_set=slew_property_set,
     .configure=valid_config,
     .reset=slew_reset,
     .step=slew_step
