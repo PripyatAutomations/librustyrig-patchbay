@@ -12,6 +12,7 @@ typedef struct {
     const rrpb_control_api_v1 *control;
     const rrpb_pcm_multiport_api_v1_t *multiport;
     const rrpb_timer_api_v1 *timer;
+    const rrpb_slew_api_v1 *slew;
     const rrpb_meter_api_v1 *meter;
     const rrpb_generator_api_v1 *generator;
     const rrpb_engine_api_v1 *engine;
@@ -59,6 +60,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     rrpb_control_entry_v1_fn control_entry = NULL;
     rrpb_pcm_multiport_entry_v1_fn multiport_entry = NULL;
     rrpb_timer_entry_v1_fn timer_entry = NULL;
+    rrpb_slew_entry_v1_fn slew_entry = NULL;
     rrpb_meter_entry_v1_fn meter_entry = NULL;
     rrpb_generator_entry_v1_fn generator_entry = NULL;
     rrpb_engine_entry_v1_fn engine_entry = NULL;
@@ -68,6 +70,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     const rrpb_generator_api_v1 *generator = NULL;
     const rrpb_meter_api_v1 *meter = NULL;
     const rrpb_timer_api_v1 *timer = NULL;
+    const rrpb_slew_api_v1 *slew = NULL;
     const rrpb_control_api_v1 *control = NULL;
     const rrpb_pcm_multiport_api_v1_t *multiport = NULL;
     const rr_block_plugin_api_v1_t *runtime = NULL;
@@ -235,6 +238,18 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
             }
         }
     }
+    if (g_module_symbol(lib,"rrpb_slew_entry_v1",(gpointer *)&slew_entry)) {
+        slew=slew_entry ? slew_entry(RRPB_SLEW_ABI_VERSION) : NULL;
+        if (!slew || slew->size!=sizeof(*slew) ||
+            slew->abi_version!=RRPB_SLEW_ABI_VERSION ||
+            !slew->provider_id || strcmp(slew->provider_id,d->module_id) ||
+            !slew->type_id || !slew->input_port || !slew->output_port ||
+            !slew->configure || !slew->reset || !slew->step ||
+            d->block_count!=1 ||
+            strcmp(d->blocks[0].type_id,slew->type_id)) {
+            set_error(error,"Invalid CV slew provider ABI"); goto fail;
+        }
+    }
     if (g_module_symbol(lib,"rrpb_meter_entry_v1",(gpointer *)&meter_entry)) {
         meter=meter_entry ? meter_entry(RRPB_METER_ABI_VERSION) : NULL;
         if (!meter || meter->size!=sizeof(*meter) ||
@@ -350,6 +365,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->control = control;
     gen->multiport = multiport;
     gen->timer = timer;
+    gen->slew = slew;
     gen->meter = meter;
     gen->generator = generator;
     gen->engine = engine;
@@ -526,7 +542,8 @@ uint32_t rrpb_lease_capabilities(const rrpb_lease *l) {
            (g->meter ? RRPB_CAP_METER : 0u) |
            (g->generator ? RRPB_CAP_GENERATOR : 0u) |
            (g->engine ? RRPB_CAP_ENGINE : 0u) |
-           (g->switch_api ? RRPB_CAP_SWITCH : 0u);
+           (g->switch_api ? RRPB_CAP_SWITCH : 0u) |
+           (g->slew ? RRPB_CAP_SLEW : 0u);
 }
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
     return l ? l->block : NULL;
@@ -551,6 +568,9 @@ const rrpb_generator_api_v1 *rrpb_lease_generator(const rrpb_lease *l) {
 }
 const rrpb_meter_api_v1 *rrpb_lease_meter(const rrpb_lease *l) {
     return l ? l->gen->meter : NULL;
+}
+const rrpb_slew_api_v1 *rrpb_lease_slew(const rrpb_lease *l) {
+    return l ? l->gen->slew : NULL;
 }
 const rrpb_timer_api_v1 *rrpb_lease_timer(const rrpb_lease *l) {
     return l ? l->gen->timer : NULL;
