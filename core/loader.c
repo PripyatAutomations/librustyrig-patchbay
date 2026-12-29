@@ -181,7 +181,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
             signal_entry(RRPB_LOGIC_SIGNAL_ABI_VERSION) : NULL;
         if (!logic_signal || logic_signal->size != sizeof(*logic_signal) ||
             logic_signal->abi_version != RRPB_LOGIC_SIGNAL_ABI_VERSION ||
-            !logic_signal->process || !control) {
+            !logic_signal->process || !logic_signal->process_smooth || !control) {
             set_error(error,"Invalid typed logic signal ABI"); goto fail;
         }
         for (size_t i=0;i<d->block_count;i++) {
