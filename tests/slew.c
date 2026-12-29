@@ -16,8 +16,14 @@ int main(int argc,char **argv) {
     g_assert_nonnull(api);
     g_assert_cmpstr(api->input_port,==,"IN");
     g_assert_cmpstr(api->output_port,==,"OUT");
-    rrpb_slew_config_v1 c={.size=sizeof(c),.rise_ms=1000.,.fall_ms=2000.,
-                            .minimum=0.,.maximum=10.,.safe_value=0.};
+    rrpb_slew_config_v1 c;
+    api->defaults(&c);
+    g_assert_cmpfloat(c.rise_ms,==,500.);
+    g_assert_true(api->property_set(&c,"rise_ms",1000.));
+    g_assert_true(api->property_set(&c,"fall_ms",2000.));
+    g_assert_false(api->property_set(&c,"rise_ms",-1.));
+    g_assert_false(api->property_set(&c,"nonexistent",100.));
+    g_assert_cmpfloat(c.rise_ms,==,1000.);
     g_assert_true(api->configure(&c));
     rrpb_slew_state_v1 a,b;
     api->reset(&a);api->reset(&b);
