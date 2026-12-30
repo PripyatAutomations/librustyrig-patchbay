@@ -23,9 +23,20 @@ int main(int argc, char **argv) {
         "rr-core:dsp/beep-buster",48000,&live));
     assert(live.lease && live.instance);
     assert(rrpb_lease_graph_pins_match(graph,"beep.1",live.lease,48000));
+    /* The graph owns the cable and resolved type, not the module DSO. */
+    assert(rr_audio_graph_add_node(graph,"detect.sink",RR_AG_SINK));
+    assert(rr_audio_graph_port_register(graph,"detect.sink",9,
+                                        RR_SIGNAL_BOOL,FALSE,0,FALSE));
+    guint64 preserved_wire=0;
+    assert(rr_audio_graph_port_connect(graph,"beep.1",
+        rrpb_pin_socket_id("output.detect"),"detect.sink",9,&preserved_wire));
+    assert(preserved_wire);
     rr_audio_graph_snapshot_t snapshot={0};
     assert(rr_audio_graph_snapshot(graph,&snapshot));
-    assert(snapshot.typed_port_count==5);
+    assert(snapshot.typed_port_count==6);
+    assert(snapshot.typed_wire_count==1 &&
+           snapshot.typed_wires[0].wire_id==preserved_wire &&
+           snapshot.typed_wires[0].signal_type==RR_SIGNAL_BOOL);
     unsigned seen=0;
     for (unsigned i=0;i<snapshot.typed_port_count;i++) {
         const rr_ag_view_port_t *port=&snapshot.typed_ports[i];
@@ -48,7 +59,8 @@ int main(int argc, char **argv) {
         "rr-core:dsp/beep-buster",48000,&duplicate));
     assert(!duplicate.lease && !duplicate.instance);
     assert(rr_audio_graph_snapshot(graph,&snapshot));
-    assert(snapshot.typed_port_count==5 && snapshot.typed_wire_count==0);
+    assert(snapshot.typed_port_count==6 && snapshot.typed_wire_count==1 &&
+           snapshot.typed_wires[0].wire_id==preserved_wire);
     /* No newer generation: handoff must leave the graph and instance
      * unchanged, without unnecessarily entering the PTT barrier. */
     unsigned barrier_calls=0;
@@ -60,6 +72,9 @@ int main(int argc, char **argv) {
                                           &barrier,&error)==0);
     assert(live.lease==initial && live.instance==initial_state);
     assert(barrier_calls==0);
+    assert(rr_audio_graph_snapshot(graph,&snapshot) &&
+           snapshot.typed_wire_count==1 &&
+           snapshot.typed_wires[0].wire_id==preserved_wire);
     /* Fail closed if a host attempts to reload an instance whose
      * actual socket inventory is missing from the graph. */
     rr_audio_graph_t *other=rr_audio_graph_new();
