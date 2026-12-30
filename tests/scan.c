@@ -55,6 +55,8 @@ int main(int argc, char **argv) {
         g_assert_cmpstr(pins[0].id, ==, "input.pcm");
         g_assert_cmpuint(pins[0].socket_id, ==,
                          rrpb_pin_socket_id("input.pcm"));
+        /* Persisted socket identities must not drift if hash code changes. */
+        g_assert_cmpuint(pins[0].socket_id, ==, UINT32_C(0x6247ab65));
         g_assert_cmpuint(pins[0].socket_id, !=,
                          rrpb_pin_socket_id("output.pcm"));
         g_assert_cmpuint(rrpb_pin_socket_id(""), ==, 0);
