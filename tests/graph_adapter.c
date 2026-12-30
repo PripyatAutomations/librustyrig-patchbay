@@ -4,6 +4,8 @@
 #include <rrpb/rustyrig.graph.adapter.h>
 #include <assert.h>
 #include <string.h>
+static bool suspend_graph(void *ctx) { (*(unsigned *)ctx)++; return true; }
+static void resume_graph(void *ctx) { (*(unsigned *)ctx)++; }
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     rrpb_registry *registry=rrpb_registry_new(NULL);
@@ -16,7 +18,11 @@ int main(int argc, char **argv) {
     rr_audio_graph_t *graph=rr_audio_graph_new();
     assert(graph);
     assert(rr_audio_graph_add_node(graph,"beep.1",RR_AG_PROCESSOR));
-    assert(rrpb_register_lease_graph_pins(graph,"beep.1",lease,48000));
+    rrpb_live_block live={0};
+    assert(rrpb_graph_live_block_create(registry,graph,"beep.1",
+        "rr-core:dsp/beep-buster",48000,&live));
+    assert(live.lease && live.instance);
+    assert(rrpb_lease_graph_pins_match(graph,"beep.1",live.lease,48000));
     rr_audio_graph_snapshot_t snapshot={0};
     assert(rr_audio_graph_snapshot(graph,&snapshot));
     assert(snapshot.typed_port_count==5);
@@ -35,11 +41,39 @@ int main(int argc, char **argv) {
         }
     }
     assert(seen==2);
-    /* A second generation cannot silently rebind existing socket IDs.
-     * The failed transaction leaves the entire graph intact. */
-    assert(!rrpb_register_lease_graph_pins(graph,"beep.1",lease,48000));
+    /* A second instance can never steal a previously published socket
+     * inventory, and its failed creation does not replace the first. */
+    rrpb_live_block duplicate={0};
+    assert(!rrpb_graph_live_block_create(registry,graph,"beep.1",
+        "rr-core:dsp/beep-buster",48000,&duplicate));
+    assert(!duplicate.lease && !duplicate.instance);
     assert(rr_audio_graph_snapshot(graph,&snapshot));
     assert(snapshot.typed_port_count==5 && snapshot.typed_wire_count==0);
+    /* No newer generation: handoff must leave the graph and instance
+     * unchanged, without unnecessarily entering the PTT barrier. */
+    unsigned barrier_calls=0;
+    rrpb_graph_barrier barrier={
+       .suspend=suspend_graph,.resume=resume_graph,.user=&barrier_calls};
+    rrpb_lease *initial=live.lease;
+    void *initial_state=live.instance;
+    assert(rrpb_graph_live_blocks_handoff(registry,graph,&live,1,
+                                          &barrier,&error)==0);
+    assert(live.lease==initial && live.instance==initial_state);
+    assert(barrier_calls==0);
+    /* Fail closed if a host attempts to reload an instance whose
+     * actual socket inventory is missing from the graph. */
+    rr_audio_graph_t *other=rr_audio_graph_new();
+    assert(other && rr_audio_graph_add_node(other,"beep.1",RR_AG_PROCESSOR));
+    assert(rrpb_graph_live_blocks_handoff(registry,other,&live,1,
+                                          &barrier,&error)==-1);
+    assert(error && strstr(error,"sockets differ"));
+    g_free(error);error=NULL;
+    assert(barrier_calls==0 && live.lease==initial);
+    rr_audio_graph_free(other);
+    rr_block_plugin_api_v1_t const *api=rrpb_lease_runtime(live.lease);
+    assert(api && api->destroy);
+    api->destroy(live.instance);
+    rrpb_lease_release(live.lease);
     rr_audio_graph_free(graph);
     rrpb_lease_release(lease);
     rrpb_registry_free(registry);
