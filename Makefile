@@ -54,6 +54,17 @@ $(BUILD)/logic-signal-test: tests/logic_signal.c include/rrpb/logic.signal.h $(B
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< -L$(BUILD) -l:rrpb-logic-$(GENERATION).so -Wl,-rpath,'$ORIGIN' -o $@ -lm
 $(BUILD)/control-test: tests/control.c include/rrpb/control.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
+# Optional integration; standalone rrpb builds never require librustyrig.
+# Run explicitly when BOTH SDKs are installed.
+.PHONY: test-graph-adapter
+test-graph-adapter: $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-dsp-$(GENERATION).so
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) \
+		$(pkg-config --cflags librustyrig) tests/graph_adapter.c \
+		-L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' \
+		$(pkg-config --libs librustyrig) $(PKG_LIBS) \
+		-o $(BUILD)/graph-adapter
+	./$(BUILD)/graph-adapter $(abspath $(BUILD)/rrpb-dsp-$(GENERATION).so)
+
 $(BUILD)/scan: tests/scan.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/handoff: tests/handoff.c include/rrpb/handoff.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
