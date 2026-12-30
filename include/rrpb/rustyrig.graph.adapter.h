@@ -37,10 +37,7 @@ static inline bool rrpb_register_lease_graph_pins(
                 type=(rr_signal_type_t)k;
                 break;
             }
-        if (type==RR_SIGNAL_ANY ||
-            (pcm_rate_hz && type!=RR_SIGNAL_PCM &&
-             p->accepted_types==RR_SIGNAL_TYPE_BIT(RR_SIGNAL_PCM)))
-            return false;
+        if (type==RR_SIGNAL_ANY) return false;
         pins[i]=(rr_block_pin_descriptor_t){
             .socket_id=p->socket_id,
             .contract={
