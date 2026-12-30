@@ -48,6 +48,30 @@ int main(int argc, char **argv) {
         g_assert_nonnull(input_sw);
         g_assert_nonnull(rrpb_lease_runtime(a));
         g_assert_nonnull(rrpb_lease_runtime(d));
+        /* Only the loaded module is authoritative about socket identities.
+         * This inventory is usable by TUI and server without GTK. */
+        rrpb_pin_info pins[8] = {{0}};
+        g_assert_cmpuint(rrpb_lease_pins(d, pins, G_N_ELEMENTS(pins)), ==, 5);
+        g_assert_cmpstr(pins[0].id, ==, "input.pcm");
+        g_assert_cmpuint(pins[0].socket_id, ==,
+                         rrpb_pin_socket_id("input.pcm"));
+        /* Persisted socket identities must not drift if hash code changes. */
+        g_assert_cmpuint(pins[0].socket_id, ==, UINT32_C(0x6247ab65));
+        g_assert_cmpuint(pins[0].socket_id, !=,
+                         rrpb_pin_socket_id("output.pcm"));
+        g_assert_cmpuint(rrpb_pin_socket_id(""), ==, 0);
+        g_assert_cmpuint(pins[0].accepted_types, ==, 1u << 3);
+        g_assert_false(pins[0].output);
+        g_assert_cmpstr(pins[4].id, ==, "output.detect");
+        g_assert_cmpuint(pins[4].socket_id, ==,
+                         rrpb_pin_socket_id("output.detect"));
+        g_assert_cmpuint(pins[4].accepted_types, ==, 1u << 1);
+        g_assert_true(pins[4].output);
+        g_assert_cmpuint(pins[4].role, ==, 0); /* no guessed PTT/COS role */
+        g_assert_cmpuint(rrpb_lease_pins(d, pins, 1), ==, 5);
+        g_assert_cmpstr(pins[0].id, ==, "input.pcm");
+        g_assert_cmpuint(rrpb_lease_pins(output_sw, pins, G_N_ELEMENTS(pins)), >, 0);
+        g_assert_cmpuint(rrpb_lease_pins(l, pins, G_N_ELEMENTS(pins)), ==, 0);
         g_assert_null(rrpb_lease_runtime(l));
         g_assert_null(rrpb_lease_runtime(sw));
         g_assert_null(rrpb_lease_runtime(t));

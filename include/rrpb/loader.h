@@ -4,6 +4,7 @@
 #include <rrpb/abi.h>
 #include <rrpb/block.runtime.h>
 #include <rrpb/control.h>
+#include <rrpb/logic.signal.h>
 #include <rrpb/pcm.multiport.h>
 #include <rrpb/switch.h>
 #include <rrpb/timer.h>
@@ -61,16 +62,43 @@ enum {
     RRPB_CAP_ENGINE = 1u << 6,
     RRPB_CAP_SWITCH = 1u << 7,
     RRPB_CAP_SLEW = 1u << 8,
-    RRPB_CAP_TX_SEQUENCE = 1u << 9
+    RRPB_CAP_TX_SEQUENCE = 1u << 9,
+    RRPB_CAP_LOGIC_SIGNAL = 1u << 10
 };
 uint32_t rrpb_lease_capabilities(const rrpb_lease *lease);
 /* NULL for descriptor-only modules. Non-NULL processor callbacks are
  * validated against the stable block IDs during registration and remain
  * callable only while this generation's lease is held. */
+/* Snapshot the actual loaded provider's v1 fixed-type socket declarations.
+ * Names are borrowed ONLY while the lease is held. The caller supplies the
+ * buffer; no allocation, GTK, or terminal dependency. For v1 providers,
+ * type masks contain exactly one concrete RR_SIGNAL_* bit and roles remain
+ * GENERIC because v1 metadata does not declare PTT/COS semantic authority.
+ * Class-specific stable string IDs are the source of truth (not labels).
+ * Returns total ports, even if capacity is smaller; 0 if the class does
+ * not expose runtime ports. A newer pin schema may add multi-type masks
+ * without changing this fixed-type adapter. */
+/* Stable module-local numeric socket identity derived only from the
+ * provider's immutable symbol, never its ordinal or translated label.
+ * Returns 0 for invalid/overlong symbols. FNV-1a collision checks happen
+ * at module load; callers must not resolve collisions by re-numbering. */
+uint32_t rrpb_pin_socket_id(const char *symbol);
+typedef struct {
+    const char *id;
+    uint32_t socket_id; /* Stable across class reordering and reload. */
+    uint32_t accepted_types; /* bit N = shared RR_SIGNAL_* type N */
+    uint32_t role;           /* generic: not an implied PTT/COS grant */
+    bool output;
+    uint32_t channels;
+} rrpb_pin_info;
+size_t rrpb_lease_pins(const rrpb_lease *lease,
+                       rrpb_pin_info *out, size_t capacity);
 const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *lease);
 /* Headless logic/routing operator API. Always access through a live lease;
  * the module may be superseded but must not be unloaded while evaluated. */
 const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *lease);
+/* Typed execution on the same gate block IDs, pinned to this generation. */
+const rrpb_logic_signal_api_v1 *rrpb_lease_logic_signal(const rrpb_lease *lease);
 /* Optional multi-input/output PCM executor. As with the v1 processor API,
  * the host must hold a live lease and quiesce callbacks before retirement. */
 const rrpb_pcm_multiport_api_v1_t *rrpb_lease_multiport(const rrpb_lease *lease);

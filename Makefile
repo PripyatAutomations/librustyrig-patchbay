@@ -21,10 +21,10 @@ all: $(CORE_TARGETS) $(MODULE_TARGETS)
 $(BUILD):
 	mkdir -p $(BUILD)
 $(BUILD)/librrpb-core.so: core/loader.c core/pcm.c core/switch.c core/provenance.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/slew.handoff.c core/slew.graph.c core/meter.handoff.c core/generator.handoff.c core/watch.c include/rrpb/abi.h include/rrpb/loader.h include/rrpb/handoff.h include/rrpb/watch.h include/rrpb/block.runtime.h include/rrpb/slew.graph.h include/rrpb/engine.h include/rrpb/audio.engine.h include/rrpb/switch.h include/rrpb/provenance.h | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/pcm.c core/switch.c core/provenance.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/slew.handoff.c core/slew.graph.c core/meter.handoff.c core/generator.handoff.c core/watch.c -o $@ $(PKG_LIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -Wl,-soname,librrpb-core.so.1 $(PKG_CFLAGS) core/loader.c core/pcm.c core/switch.c core/provenance.c core/handoff.c core/multiport.handoff.c core/control.handoff.c core/timer.handoff.c core/slew.handoff.c core/slew.graph.c core/meter.handoff.c core/generator.handoff.c core/watch.c -o $@ $(PKG_LIBS) -lm
 $(BUILD)/librrpb-core.so.1: $(BUILD)/librrpb-core.so
 	ln -sfn librrpb-core.so $(BUILD)/librrpb-core.so.1
-$(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h include/rrpb/control.h include/rrpb/slew.h include/rrpb/tx.sequence.h include/rrpb/timer.h include/rrpb/meters.h include/rrpb/generator.h | $(BUILD)
+$(BUILD)/rrpb-%-$(GENERATION).so: blocks/%/module.c include/rrpb/abi.h include/rrpb/control.h include/rrpb/logic.signal.h include/rrpb/slew.h include/rrpb/tx.sequence.h include/rrpb/timer.h include/rrpb/meters.h include/rrpb/generator.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -shared -DRRPB_GENERATION=$(GENERATION)ULL '-DRRPB_SOURCE_REVISION="$(REVISION)"' $< -o $@ -lm
 $(BUILD)/smoke: tests/smoke.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
@@ -50,8 +50,21 @@ $(BUILD)/slew-graph-test: tests/slew_graph.c include/rrpb/slew.graph.h $(BUILD)/
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/slew-test: tests/slew.c include/rrpb/slew.h $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-slew-$(GENERATION).so | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS) -lm
+$(BUILD)/logic-signal-test: tests/logic_signal.c include/rrpb/logic.signal.h $(BUILD)/rrpb-logic-$(GENERATION).so | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< -L$(BUILD) -l:rrpb-logic-$(GENERATION).so -Wl,-rpath,'$ORIGIN' -o $@ -lm
 $(BUILD)/control-test: tests/control.c include/rrpb/control.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS) -lm
+# Optional integration; standalone rrpb builds never require librustyrig.
+# Run explicitly when BOTH SDKs are installed.
+.PHONY: test-graph-adapter
+test-graph-adapter: $(BUILD)/librrpb-core.so.1 $(BUILD)/rrpb-dsp-$(GENERATION).so
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) \
+		$(pkg-config --cflags librustyrig) tests/graph_adapter.c \
+		-L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' \
+		$(pkg-config --libs librustyrig) $(PKG_LIBS) \
+		-o $(BUILD)/graph-adapter
+	./$(BUILD)/graph-adapter $(abspath $(BUILD)/rrpb-dsp-$(GENERATION).so)
+
 $(BUILD)/scan: tests/scan.c include/rrpb/loader.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$$ORIGIN' -o $@ $(PKG_LIBS)
 $(BUILD)/handoff: tests/handoff.c include/rrpb/handoff.h $(BUILD)/librrpb-core.so.1 | $(BUILD)
@@ -78,7 +91,7 @@ $(BUILD)/engine-test: tests/engine.c include/rrpb/engine.h $(BUILD)/librrpb-core
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -L$(BUILD) -lrrpb-core -Wl,-rpath,'$ORIGIN' -o $@ $(PKG_LIBS) -lm
 $(BUILD)/engine-buffer-test: tests/audio_engine_buffer.c blocks/engine/audio.engine.c include/rrpb/audio.engine.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PKG_CFLAGS) $< -o $@ $(PKG_LIBS) -lm
-test: all $(BUILD)/slew-graph-test $(BUILD)/tx-sequence-test $(BUILD)/slew-test $(BUILD)/provenance-test $(BUILD)/engine-test $(BUILD)/engine-buffer-test $(BUILD)/pcm-execution $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/timer-handoff $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so $(BUILD)/meter-test $(BUILD)/meter-handoff $(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so $(BUILD)/generator-test $(BUILD)/generator-handoff $(BUILD)/next/rrpb-generators-$(NEXT_GENERATION).so $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
+test: all $(BUILD)/logic-signal-test $(BUILD)/slew-graph-test $(BUILD)/tx-sequence-test $(BUILD)/slew-test $(BUILD)/provenance-test $(BUILD)/engine-test $(BUILD)/engine-buffer-test $(BUILD)/pcm-execution $(BUILD)/smoke $(BUILD)/control-cli $(BUILD)/control-test $(BUILD)/control-handoff $(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so $(BUILD)/scan $(BUILD)/handoff $(BUILD)/watch-test $(BUILD)/live-reload $(BUILD)/timer-test $(BUILD)/timer-handoff $(BUILD)/next/rrpb-timers-$(NEXT_GENERATION).so $(BUILD)/meter-test $(BUILD)/meter-handoff $(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so $(BUILD)/generator-test $(BUILD)/generator-handoff $(BUILD)/next/rrpb-generators-$(NEXT_GENERATION).so $(BUILD)/next/rrpb-audio-$(NEXT_GENERATION).so $(BUILD)/test-utility-plugin $(BUILD)/switch-test $(BUILD)/multiport-handoff $(BUILD)/next/rrpb-switches-$(NEXT_GENERATION).so
 	./$(BUILD)/tx-sequence-test ./$(BUILD)/rrpb-tx-sequence-$(GENERATION).so
 	./$(BUILD)/slew-graph-test ./$(BUILD)/rrpb-slew-$(GENERATION).so
 	./$(BUILD)/slew-test ./$(BUILD)/rrpb-slew-$(GENERATION).so
@@ -94,6 +107,7 @@ test: all $(BUILD)/slew-graph-test $(BUILD)/tx-sequence-test $(BUILD)/slew-test 
 	./$(BUILD)/generator-handoff ./$(BUILD)/rrpb-generators-$(GENERATION).so ./$(BUILD)/next/rrpb-generators-$(NEXT_GENERATION).so
 	./$(BUILD)/meter-handoff ./$(BUILD)/rrpb-meters-$(GENERATION).so ./$(BUILD)/next/rrpb-meters-$(NEXT_GENERATION).so
 	./$(BUILD)/control-cli $(abspath $(BUILD)) 10 9
+	./$(BUILD)/logic-signal-test
 	./$(BUILD)/control-test ./$(BUILD)/rrpb-logic-$(GENERATION).so ./$(BUILD)/rrpb-routing-$(GENERATION).so
 	./$(BUILD)/control-handoff ./$(BUILD)/rrpb-logic-$(GENERATION).so ./$(BUILD)/next/rrpb-logic-$(NEXT_GENERATION).so
 	./$(BUILD)/scan $(BUILD)
@@ -157,7 +171,7 @@ test-utility-dsp: utility-dsp $(BUILD)/test-utility-plugin
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 5
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
 deb:
-	dpkg-buildpackage -b -us -uc
+	dpkg-buildpackage $(if $(filter 1,$(RRPK_INCREMENTAL_PACKAGE)),-nc,) -b -us -uc
 clean:
 	rm -rf $(BUILD)
 .PHONY: all test install deb clean utility-dsp test-utility-dsp

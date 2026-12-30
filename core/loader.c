@@ -10,6 +10,7 @@ typedef struct {
     const rrpb_module_descriptor *spec;
     const rr_block_plugin_api_v1_t *runtime;
     const rrpb_control_api_v1 *control;
+    const rrpb_logic_signal_api_v1 *logic_signal;
     const rrpb_pcm_multiport_api_v1_t *multiport;
     const rrpb_timer_api_v1 *timer;
     const rrpb_slew_api_v1 *slew;
@@ -59,6 +60,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     rrpb_module_query_fn query = NULL;
     rr_block_plugin_entry_v1_fn entry = NULL;
     rrpb_control_entry_v1_fn control_entry = NULL;
+    rrpb_logic_signal_entry_v1_fn signal_entry = NULL;
     rrpb_pcm_multiport_entry_v1_fn multiport_entry = NULL;
     rrpb_timer_entry_v1_fn timer_entry = NULL;
     rrpb_slew_entry_v1_fn slew_entry = NULL;
@@ -75,6 +77,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     const rrpb_slew_api_v1 *slew = NULL;
     const rrpb_tx_sequence_api_v1 *tx_sequence = NULL;
     const rrpb_control_api_v1 *control = NULL;
+    const rrpb_logic_signal_api_v1 *logic_signal = NULL;
     const rrpb_pcm_multiport_api_v1_t *multiport = NULL;
     const rr_block_plugin_api_v1_t *runtime = NULL;
     const rrpb_module_descriptor *d;
@@ -129,6 +132,23 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
                         !klass->rate_min || klass->rate_max < klass->rate_min) {
                         set_error(error, "Invalid processor class metadata"); goto fail;
                     }
+                    /* Pin discovery must never publish a class whose
+                     * schema includes unknown payloads, ambiguous IDs or
+                     * a missing channel contract. Reject before loading. */
+                    for (uint32_t k=0;k<klass->port_count;k++) {
+                        const rr_block_plugin_port_v1_t *p=&klass->ports[k];
+                        if (!p->id || !rrpb_pin_socket_id(p->id) || !p->channels ||
+                            p->signal<RR_BLOCK_PLUGIN_PCM_F32 ||
+                            p->signal>RR_BLOCK_PLUGIN_BOOLEAN) {
+                            set_error(error,"Invalid processor pin descriptor"); goto fail;
+                        }
+                        for (uint32_t n=k+1;n<klass->port_count;n++)
+                            if (klass->ports[n].id &&
+                                rrpb_pin_socket_id(p->id)==
+                                rrpb_pin_socket_id(klass->ports[n].id)) {
+                                set_error(error,"Duplicate or colliding processor socket ID"); goto fail;
+                            }
+                    }
                     matched = true;
                 }
             }
@@ -172,6 +192,22 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
             }
         }
     }
+    if (g_module_symbol(lib, "rrpb_logic_signal_entry_v1",
+                        (gpointer *)&signal_entry)) {
+        logic_signal=signal_entry ?
+            signal_entry(RRPB_LOGIC_SIGNAL_ABI_VERSION) : NULL;
+        if (!logic_signal || logic_signal->size != sizeof(*logic_signal) ||
+            logic_signal->abi_version != RRPB_LOGIC_SIGNAL_ABI_VERSION ||
+            !logic_signal->process || !logic_signal->process_smooth || !control) {
+            set_error(error,"Invalid typed logic signal ABI"); goto fail;
+        }
+        for (size_t i=0;i<d->block_count;i++) {
+            const char *id=d->blocks[i].type_id;
+            if (strncmp(id,"gate:",5) && strcmp(id,"true") && strcmp(id,"false")) {
+                set_error(error,"Typed logic API on non-logic module"); goto fail;
+            }
+        }
+    }
     if (g_module_symbol(lib, "rrpb_pcm_multiport_entry_v1",
                         (gpointer *)&multiport_entry)) {
         multiport = multiport_entry ?
@@ -203,12 +239,16 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
                 uint32_t inputs=0,outputs=0;
                 for (uint32_t k=0;k<c->port_count;k++) {
                     const rr_block_plugin_port_v1_t *p=&c->ports[k];
-                    if (!p->id || !*p->id || !p->channels) {
-                        set_error(error,"Invalid multiport port ID"); goto fail;
+                    if (!p->id || !rrpb_pin_socket_id(p->id) || !p->channels ||
+                        p->signal<RR_BLOCK_PLUGIN_PCM_F32 ||
+                        p->signal>RR_BLOCK_PLUGIN_BOOLEAN) {
+                        set_error(error,"Invalid multiport pin descriptor"); goto fail;
                     }
                     for (uint32_t n=k+1;n<c->port_count;n++)
-                        if (!strcmp(p->id,c->ports[n].id ? c->ports[n].id : "")) {
-                            set_error(error,"Duplicate multiport pin ID"); goto fail;
+                        if (c->ports[n].id &&
+                            rrpb_pin_socket_id(p->id)==
+                            rrpb_pin_socket_id(c->ports[n].id)) {
+                            set_error(error,"Duplicate or colliding multiport socket ID"); goto fail;
                         }
                     if (p->signal==RR_BLOCK_PLUGIN_PCM_F32) {
                         if (p->channels!=1) {
@@ -382,6 +422,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->spec = d;
     gen->runtime = runtime;
     gen->control = control;
+    gen->logic_signal = logic_signal;
     gen->multiport = multiport;
     gen->timer = timer;
     gen->slew = slew;
@@ -552,6 +593,19 @@ rrpb_lease *rrpb_registry_acquire(rrpb_registry *r, const char *type_id) {
     g_mutex_unlock(&r->lock);
     return lease;
 }
+/* Stable FNV-1a over the provider-owned socket symbol. A collision
+ * invalidates that class at load time; NEVER renumber based on order. */
+uint32_t rrpb_pin_socket_id(const char *symbol) {
+    if (!symbol || !*symbol) return 0;
+    uint32_t hash=UINT32_C(2166136261);
+    size_t length=0;
+    for (const unsigned char *p=(const unsigned char *)symbol; *p; ++p) {
+        if (++length>127u) return 0;
+        hash^=(uint32_t)*p;
+        hash*=UINT32_C(16777619);
+    }
+    return hash;
+}
 uint32_t rrpb_lease_capabilities(const rrpb_lease *l) {
     if(!l)return 0;
     const generation *g=l->gen;
@@ -564,13 +618,56 @@ uint32_t rrpb_lease_capabilities(const rrpb_lease *l) {
            (g->engine ? RRPB_CAP_ENGINE : 0u) |
            (g->switch_api ? RRPB_CAP_SWITCH : 0u) |
            (g->slew ? RRPB_CAP_SLEW : 0u) |
-           (g->tx_sequence ? RRPB_CAP_TX_SEQUENCE : 0u);
+           (g->tx_sequence ? RRPB_CAP_TX_SEQUENCE : 0u) |
+           (g->logic_signal ? RRPB_CAP_LOGIC_SIGNAL : 0u);
 }
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
     return l ? l->block : NULL;
 }
 const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *l) {
     return l ? l->gen->spec : NULL;
+}
+/* The v1 processor and multiport runtimes publish concrete pin metadata.
+ * Never synthesize an ANY type or infer safety roles from strings. The
+ * caller holds the generation lease while reading borrowed IDs. */
+size_t rrpb_lease_pins(const rrpb_lease *l, rrpb_pin_info *out,
+                       size_t capacity) {
+    if (!l || !l->block) return 0;
+    const rr_block_plugin_port_v1_t *ports=NULL;
+    uint32_t count=0;
+    const char *type=l->block->type_id;
+    const rr_block_plugin_api_v1_t *runtime=l->gen->runtime;
+    const rrpb_pcm_multiport_api_v1_t *multi=l->gen->multiport;
+    for (uint32_t i=0;runtime && i<runtime->class_count;i++) {
+        const rr_block_plugin_class_v1_t *cls=&runtime->classes[i];
+        if (cls->type_id && !strcmp(cls->type_id,type)) {
+            ports=cls->ports;count=cls->port_count;
+            break;
+        }
+    }
+    if (!ports)
+        for (uint32_t i=0;multi && i<multi->class_count;i++) {
+            const rrpb_pcm_multiport_class_v1_t *cls=&multi->classes[i];
+            if (cls->type_id && !strcmp(cls->type_id,type)) {
+                ports=cls->ports;count=cls->port_count;
+                break;
+            }
+        }
+    for (uint32_t i=0;ports && out && i<count && i<capacity;i++) {
+        const rr_block_plugin_port_v1_t *p=&ports[i];
+        uint32_t type_bit=0;
+        switch (p->signal) {
+            case RR_BLOCK_PLUGIN_PCM_F32: type_bit=1u<<3;break;
+            case RR_BLOCK_PLUGIN_NUMBER: type_bit=1u<<2;break;
+            case RR_BLOCK_PLUGIN_BOOLEAN: type_bit=1u<<1;break;
+            default: break;
+        }
+        out[i]=(rrpb_pin_info){
+            .id=p->id,.socket_id=rrpb_pin_socket_id(p->id),
+            .accepted_types=type_bit,.role=0,
+            .output=p->output,.channels=p->channels};
+    }
+    return ports ? count : 0;
 }
 const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
     return l ? l->gen->runtime : NULL;
@@ -601,6 +698,9 @@ const rrpb_timer_api_v1 *rrpb_lease_timer(const rrpb_lease *l) {
 }
 const rrpb_control_api_v1 *rrpb_lease_control(const rrpb_lease *l) {
     return l ? l->gen->control : NULL;
+}
+const rrpb_logic_signal_api_v1 *rrpb_lease_logic_signal(const rrpb_lease *l) {
+    return l ? l->gen->logic_signal : NULL;
 }
 void rrpb_lease_release(rrpb_lease *l) {
     if (!l) return;

@@ -56,6 +56,79 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
   TX/PTT, validate and migrate state, then resume or roll back. The reusable core now provides this transaction, but every host must still
   implement its own correct callback/PTT barrier.
 
+## Headless module pin inventory (v1.2.1-pre)
+
+An acquired `rrpb_lease` can enumerate real, loaded DSP and multiport
+socket declarations using `rrpb_lease_pins(lease, out, capacity)`. The
+caller supplies storage; the function returns the total count even if the
+buffer is too small. Returned socket ID strings are borrowed from the
+generation, so retain the lease while inspecting them. This API uses no GTK
+or curses and is suitable for local/server/TUI adapters.
+
+For v1 processor/multiport classes, PCM_F32, NUMBER and BOOLEAN map to
+concrete RustyScript pin masks (bits 3, 2 and 1 respectively). No module
+is advertised as `ANY` merely because its block type is a switch or gate.
+The v1 ABI does **not** declare semantic PTT/COS authorization, so the
+generic role is returned, deliberately; consumers must not guess roles
+from string IDs like `output.cos`. Additional multi-type capability
+metadata needs an explicit versioned provider declaration rather than a
+change to these existing ABI v1 layouts. The host remains responsible
+for stable numeric socket identity, the actual graph and PTT permission.
+
+The directory scan test exercises this inventory with a live Beep Buster
+module and a multiport switch, including capacity truncation and the
+lack of invented pin contracts on descriptor-only logic modules.
+
+The inventory also provides `socket_id`, deterministically derived from
+the immutable provider pin symbol via `rrpb_pin_socket_id()`. This is a
+module-local 32-bit FNV-1a identifier. Duplicate IDs, invalid/overlong
+symbols, and hash collisions within a class reject that module generation
+on load; **never** resolve conflicts by renumbering pins according to their
+array order. Layout changes and translated captions cannot move cables.
+
+Where both SDKs are available, an optional headless adapter
+`<rrpb/rustyrig.graph.adapter.h>` exposes
+`rrpb_register_lease_graph_pins(graph, instance, lease, pcm_rate_hz)`.
+It registers a complete v1 module's concrete PCM/CV/Boolean pins as one
+graph transaction, rolling back every socket on a rejected declaration.
+The adapter is deliberately **not** in `rrpb-core` and has no GTK or TUI
+dependency. It does not activate an executor, rewire live graphs, reload
+workers, or authorize TX/PTT; those remain host-controlled.
+
+### Graph-aware live instance lifecycle (optional two-SDK host adapter)
+
+The same `<rrpb/rustyrig.graph.adapter.h>` supplies two headless
+lifecycle operations for single-PCM processor modules:
+
+- `rrpb_graph_live_block_create()` stages the executable instance
+  **before** publishing the module's complete stable socket inventory.
+  Creation or registration failure destroys the staged instance and
+  leaves the graph unmodified. The graph node must already exist, and
+  the caller owns the control-thread graph lock/quiescence.
+- `rrpb_graph_live_blocks_handoff()` checks that *every* supplied live
+  block and its newest candidate have exactly the same graph socket
+  contracts (type, direction, clock, role, stable socket ID), then invokes
+  the existing `rrpb_registry_handoff()` transaction. That core
+  transaction owns PTT-aware suspension, DSP state save/restore, rollback,
+  and lease swapping. Call with the complete module instance set for
+  the affected graph; never attempt partial-generation handoffs.
+
+The adapter does **not** install itself into the existing client utility
+registry automatically, nor does it create graph wires or a remote server
+executor. Hosts must explicitly adopt it during instance creation and
+module reload, under their already-established graph/PTT barriers. A
+schema-changing module version is rejected on live replacement rather than
+silently abandoning wired pins; offline schema migration remains future
+work. Current adapter coverage is single-PCM processor instances; multiport,
+generator, control, and timer handoffs retain their existing specialized
+paths.
+
+An opt-in integration target `make test-graph-adapter` requires an
+installed `librustyrig` SDK and loads an actual DSP module. It is
+excluded from the standalone `make test` target to keep the patchbay
+core buildable without RustyRig. Neither this target nor the default tests
+have been run as part of the source changes.
+
 ## Current Debian outputs and further split
 
 Current binary packages are

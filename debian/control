@@ -41,7 +41,7 @@ Description: RustyRig patchbay routing and CV slew modules
 Package: librustyrig-patchbay-timers
 Architecture: any
 Build-Profiles: <!pkg.rrpb.generators-only !pkg.rrpb.meters-only !pkg.rrpb.switches-only !pkg.rrpb.detectors-only !pkg.rrpb.filters-only !pkg.rrpb.core-only !pkg.rrpb.dev-only !pkg.rrpb.logic-only !pkg.rrpb.routing-only !pkg.rrpb.audio-only !pkg.rrpb.dsp-only>
-Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), ${misc:Depends}
+Depends: librustyrig-patchbay-core (>= 0.1.0), librustyrig-patchbay-core (<< 0.2~), ${shlibs:Depends}, ${misc:Depends}
 Description: RustyRig patchbay timer descriptor module
  Versioned timer block metadata. Execution remains host-owned.
 
