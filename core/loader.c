@@ -137,15 +137,16 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
                      * a missing channel contract. Reject before loading. */
                     for (uint32_t k=0;k<klass->port_count;k++) {
                         const rr_block_plugin_port_v1_t *p=&klass->ports[k];
-                        if (!p->id || !*p->id || !p->channels ||
+                        if (!p->id || !rrpb_pin_socket_id(p->id) || !p->channels ||
                             p->signal<RR_BLOCK_PLUGIN_PCM_F32 ||
                             p->signal>RR_BLOCK_PLUGIN_BOOLEAN) {
                             set_error(error,"Invalid processor pin descriptor"); goto fail;
                         }
                         for (uint32_t n=k+1;n<klass->port_count;n++)
                             if (klass->ports[n].id &&
-                                !strcmp(p->id,klass->ports[n].id)) {
-                                set_error(error,"Duplicate processor pin ID"); goto fail;
+                                rrpb_pin_socket_id(p->id)==
+                                rrpb_pin_socket_id(klass->ports[n].id)) {
+                                set_error(error,"Duplicate or colliding processor socket ID"); goto fail;
                             }
                     }
                     matched = true;
@@ -238,14 +239,16 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
                 uint32_t inputs=0,outputs=0;
                 for (uint32_t k=0;k<c->port_count;k++) {
                     const rr_block_plugin_port_v1_t *p=&c->ports[k];
-                    if (!p->id || !*p->id || !p->channels ||
+                    if (!p->id || !rrpb_pin_socket_id(p->id) || !p->channels ||
                         p->signal<RR_BLOCK_PLUGIN_PCM_F32 ||
                         p->signal>RR_BLOCK_PLUGIN_BOOLEAN) {
                         set_error(error,"Invalid multiport pin descriptor"); goto fail;
                     }
                     for (uint32_t n=k+1;n<c->port_count;n++)
-                        if (!strcmp(p->id,c->ports[n].id ? c->ports[n].id : "")) {
-                            set_error(error,"Duplicate multiport pin ID"); goto fail;
+                        if (c->ports[n].id &&
+                            rrpb_pin_socket_id(p->id)==
+                            rrpb_pin_socket_id(c->ports[n].id)) {
+                            set_error(error,"Duplicate or colliding multiport socket ID"); goto fail;
                         }
                     if (p->signal==RR_BLOCK_PLUGIN_PCM_F32) {
                         if (p->channels!=1) {
@@ -590,6 +593,19 @@ rrpb_lease *rrpb_registry_acquire(rrpb_registry *r, const char *type_id) {
     g_mutex_unlock(&r->lock);
     return lease;
 }
+/* Stable FNV-1a over the provider-owned socket symbol. A collision
+ * invalidates that class at load time; NEVER renumber based on order. */
+uint32_t rrpb_pin_socket_id(const char *symbol) {
+    if (!symbol || !*symbol) return 0;
+    uint32_t hash=UINT32_C(2166136261);
+    size_t length=0;
+    for (const unsigned char *p=(const unsigned char *)symbol; *p; ++p) {
+        if (++length>127u) return 0;
+        hash^=(uint32_t)*p;
+        hash*=UINT32_C(16777619);
+    }
+    return hash;
+}
 uint32_t rrpb_lease_capabilities(const rrpb_lease *l) {
     if(!l)return 0;
     const generation *g=l->gen;
@@ -647,7 +663,8 @@ size_t rrpb_lease_pins(const rrpb_lease *l, rrpb_pin_info *out,
             default: break;
         }
         out[i]=(rrpb_pin_info){
-            .id=p->id,.accepted_types=type_bit,.role=0,
+            .id=p->id,.socket_id=rrpb_pin_socket_id(p->id),
+            .accepted_types=type_bit,.role=0,
             .output=p->output,.channels=p->channels};
     }
     return ports ? count : 0;
