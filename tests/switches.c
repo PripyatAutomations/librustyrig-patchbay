@@ -152,6 +152,17 @@ static void typed(const rrpb_switch_api_v1 *api,unsigned klass) {
          assert(!plan.active && !plan.contract.signal);
          in[1]=in[0]; in[1].rate=48000;
          assert(!api->negotiate(c->type_id,in,c->inputs,&out));
+         /* Every part of the negotiated data contract must agree across
+          * connected inputs, not merely the broad signal type and clock. */
+         in[1]=in[0]; in[1].format++;
+         assert(!api->negotiate(c->type_id,in,c->inputs,&out));
+         in[1]=in[0]; in[1].channels++;
+         assert(!api->negotiate(c->type_id,in,c->inputs,&out));
+         /* Disconnected inputs do not constrain the common contract. */
+         in[1]=(rrpb_switch_contract){0};
+         assert(api->negotiate(c->type_id,in,c->inputs,&out));
+         assert(out.signal==type && out.rate==in[0].rate &&
+                out.format==in[0].format && out.channels==in[0].channels);
       }
       memset(in,0,sizeof(in));
       assert(!api->route(c->type_id,in,c->inputs,1,1,false,&plan));
