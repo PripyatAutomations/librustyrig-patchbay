@@ -160,7 +160,7 @@ test-utility-dsp: utility-dsp $(BUILD)/test-utility-plugin
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-audio-$(GENERATION).so 5
 	./$(BUILD)/test-utility-plugin ./$(BUILD)/rrpb-dsp-$(GENERATION).so 2
 deb:
-	dpkg-buildpackage -b -us -uc
+	dpkg-buildpackage $(if $(filter 1,$(RRPK_INCREMENTAL_PACKAGE)),-nc,) -b -us -uc
 clean:
 	rm -rf $(BUILD)
 .PHONY: all test install deb clean utility-dsp test-utility-dsp
