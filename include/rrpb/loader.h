@@ -69,6 +69,24 @@ uint32_t rrpb_lease_capabilities(const rrpb_lease *lease);
 /* NULL for descriptor-only modules. Non-NULL processor callbacks are
  * validated against the stable block IDs during registration and remain
  * callable only while this generation's lease is held. */
+/* Snapshot the actual loaded provider's v1 fixed-type socket declarations.
+ * Names are borrowed ONLY while the lease is held. The caller supplies the
+ * buffer; no allocation, GTK, or terminal dependency. For v1 providers,
+ * type masks contain exactly one concrete RR_SIGNAL_* bit and roles remain
+ * GENERIC because v1 metadata does not declare PTT/COS semantic authority.
+ * Class-specific stable string IDs are the source of truth (not labels).
+ * Returns total ports, even if capacity is smaller; 0 if the class does
+ * not expose runtime ports. A newer pin schema may add multi-type masks
+ * without changing this fixed-type adapter. */
+typedef struct {
+    const char *id;
+    uint32_t accepted_types; /* bit N = shared RR_SIGNAL_* type N */
+    uint32_t role;           /* generic: not an implied PTT/COS grant */
+    bool output;
+    uint32_t channels;
+} rrpb_pin_info;
+size_t rrpb_lease_pins(const rrpb_lease *lease,
+                       rrpb_pin_info *out, size_t capacity);
 const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *lease);
 /* Headless logic/routing operator API. Always access through a live lease;
  * the module may be superseded but must not be unloaded while evaluated. */
