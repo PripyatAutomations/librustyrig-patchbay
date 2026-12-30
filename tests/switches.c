@@ -215,6 +215,20 @@ static void forward_packets(const rrpb_lease *lease,unsigned klass) {
          assert(!rrpb_switch_forward(lease,in,c->inputs,input,selected,&b,
                   &wrong,packet,sizeof(packet),record_packet,&p,&mask));
          assert(!p.calls && !mask);
+         /* The final forwarding boundary checks the complete negotiated
+          * contract, not only signal identity. */
+         wrong=in[input-1]; wrong.format++;
+         assert(!rrpb_switch_forward(lease,in,c->inputs,input,selected,&b,
+                  &wrong,packet,sizeof(packet),record_packet,&p,&mask));
+         assert(!p.calls && !mask);
+         wrong=in[input-1]; wrong.rate++;
+         assert(!rrpb_switch_forward(lease,in,c->inputs,input,selected,&b,
+                  &wrong,packet,sizeof(packet),record_packet,&p,&mask));
+         assert(!p.calls && !mask);
+         wrong=in[input-1]; wrong.channels++;
+         assert(!rrpb_switch_forward(lease,in,c->inputs,input,selected,&b,
+                  &wrong,packet,sizeof(packet),record_packet,&p,&mask));
+         assert(!p.calls && !mask);
          p.accept=false;
          assert(!rrpb_switch_forward(lease,in,c->inputs,input,selected,&b,
                   &in[input-1],packet,sizeof(packet),record_packet,&p,&mask));
