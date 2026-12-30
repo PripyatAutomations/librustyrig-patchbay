@@ -56,6 +56,29 @@ the default `01` is for bootstrap testing, not concurrent CI releases.
   TX/PTT, validate and migrate state, then resume or roll back. The reusable core now provides this transaction, but every host must still
   implement its own correct callback/PTT barrier.
 
+## Headless module pin inventory (v1.2.1-pre)
+
+An acquired `rrpb_lease` can enumerate real, loaded DSP and multiport
+socket declarations using `rrpb_lease_pins(lease, out, capacity)`. The
+caller supplies storage; the function returns the total count even if the
+buffer is too small. Returned socket ID strings are borrowed from the
+generation, so retain the lease while inspecting them. This API uses no GTK
+or curses and is suitable for local/server/TUI adapters.
+
+For v1 processor/multiport classes, PCM_F32, NUMBER and BOOLEAN map to
+concrete RustyScript pin masks (bits 3, 2 and 1 respectively). No module
+is advertised as `ANY` merely because its block type is a switch or gate.
+The v1 ABI does **not** declare semantic PTT/COS authorization, so the
+generic role is returned, deliberately; consumers must not guess roles
+from string IDs like `output.cos`. Additional multi-type capability
+metadata needs an explicit versioned provider declaration rather than a
+change to these existing ABI v1 layouts. The host remains responsible
+for stable numeric socket identity, the actual graph and PTT permission.
+
+The directory scan test exercises this inventory with a live Beep Buster
+module and a multiport switch, including capacity truncation and the
+lack of invented pin contracts on descriptor-only logic modules.
+
 ## Current Debian outputs and further split
 
 Current binary packages are
