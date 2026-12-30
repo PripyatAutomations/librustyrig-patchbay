@@ -53,9 +53,16 @@ int main(int argc, char **argv) {
         rrpb_pin_info pins[8] = {{0}};
         g_assert_cmpuint(rrpb_lease_pins(d, pins, G_N_ELEMENTS(pins)), ==, 5);
         g_assert_cmpstr(pins[0].id, ==, "input.pcm");
+        g_assert_cmpuint(pins[0].socket_id, ==,
+                         rrpb_pin_socket_id("input.pcm"));
+        g_assert_cmpuint(pins[0].socket_id, !=,
+                         rrpb_pin_socket_id("output.pcm"));
+        g_assert_cmpuint(rrpb_pin_socket_id(""), ==, 0);
         g_assert_cmpuint(pins[0].accepted_types, ==, 1u << 3);
         g_assert_false(pins[0].output);
         g_assert_cmpstr(pins[4].id, ==, "output.detect");
+        g_assert_cmpuint(pins[4].socket_id, ==,
+                         rrpb_pin_socket_id("output.detect"));
         g_assert_cmpuint(pins[4].accepted_types, ==, 1u << 1);
         g_assert_true(pins[4].output);
         g_assert_cmpuint(pins[4].role, ==, 0); /* no guessed PTT/COS role */
