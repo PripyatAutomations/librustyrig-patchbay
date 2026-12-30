@@ -593,6 +593,47 @@ const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
 const rrpb_module_descriptor *rrpb_lease_module(const rrpb_lease *l) {
     return l ? l->gen->spec : NULL;
 }
+/* The v1 processor and multiport runtimes publish concrete pin metadata.
+ * Never synthesize an ANY type or infer safety roles from strings. The
+ * caller holds the generation lease while reading borrowed IDs. */
+size_t rrpb_lease_pins(const rrpb_lease *l, rrpb_pin_info *out,
+                       size_t capacity) {
+    if (!l || !l->block) return 0;
+    const rr_block_plugin_port_v1_t *ports=NULL;
+    uint32_t count=0;
+    const char *type=l->block->type_id;
+    const rr_block_plugin_api_v1_t *runtime=l->gen->runtime;
+    const rrpb_pcm_multiport_api_v1_t *multi=l->gen->multiport;
+    for (uint32_t i=0;runtime && i<runtime->class_count;i++) {
+        const rr_block_plugin_class_v1_t *cls=&runtime->classes[i];
+        if (cls->type_id && !strcmp(cls->type_id,type)) {
+            ports=cls->ports;count=cls->port_count;
+            break;
+        }
+    }
+    if (!ports)
+        for (uint32_t i=0;multi && i<multi->class_count;i++) {
+            const rrpb_pcm_multiport_class_v1_t *cls=&multi->classes[i];
+            if (cls->type_id && !strcmp(cls->type_id,type)) {
+                ports=cls->ports;count=cls->port_count;
+                break;
+            }
+        }
+    for (uint32_t i=0;ports && out && i<count && i<capacity;i++) {
+        const rr_block_plugin_port_v1_t *p=&ports[i];
+        uint32_t type_bit=0;
+        switch (p->signal) {
+            case RR_BLOCK_PLUGIN_PCM_F32: type_bit=1u<<3;break;
+            case RR_BLOCK_PLUGIN_NUMBER: type_bit=1u<<2;break;
+            case RR_BLOCK_PLUGIN_BOOLEAN: type_bit=1u<<1;break;
+            default: break;
+        }
+        out[i]=(rrpb_pin_info){
+            .id=p->id,.accepted_types=type_bit,.role=0,
+            .output=p->output,.channels=p->channels};
+    }
+    return ports ? count : 0;
+}
 const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
     return l ? l->gen->runtime : NULL;
 }
