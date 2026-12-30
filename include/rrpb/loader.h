@@ -78,8 +78,14 @@ uint32_t rrpb_lease_capabilities(const rrpb_lease *lease);
  * Returns total ports, even if capacity is smaller; 0 if the class does
  * not expose runtime ports. A newer pin schema may add multi-type masks
  * without changing this fixed-type adapter. */
+/* Stable module-local numeric socket identity derived only from the
+ * provider's immutable symbol, never its ordinal or translated label.
+ * Returns 0 for invalid/overlong symbols. FNV-1a collision checks happen
+ * at module load; callers must not resolve collisions by re-numbering. */
+uint32_t rrpb_pin_socket_id(const char *symbol);
 typedef struct {
     const char *id;
+    uint32_t socket_id; /* Stable across class reordering and reload. */
     uint32_t accepted_types; /* bit N = shared RR_SIGNAL_* type N */
     uint32_t role;           /* generic: not an implied PTT/COS grant */
     bool output;
