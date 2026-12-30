@@ -95,6 +95,34 @@ The adapter is deliberately **not** in `rrpb-core` and has no GTK or TUI
 dependency. It does not activate an executor, rewire live graphs, reload
 workers, or authorize TX/PTT; those remain host-controlled.
 
+### Graph-aware live instance lifecycle (optional two-SDK host adapter)
+
+The same `<rrpb/rustyrig.graph.adapter.h>` supplies two headless
+lifecycle operations for single-PCM processor modules:
+
+- `rrpb_graph_live_block_create()` stages the executable instance
+  **before** publishing the module's complete stable socket inventory.
+  Creation or registration failure destroys the staged instance and
+  leaves the graph unmodified. The graph node must already exist, and
+  the caller owns the control-thread graph lock/quiescence.
+- `rrpb_graph_live_blocks_handoff()` checks that *every* supplied live
+  block and its newest candidate have exactly the same graph socket
+  contracts (type, direction, clock, role, stable socket ID), then invokes
+  the existing `rrpb_registry_handoff()` transaction. That core
+  transaction owns PTT-aware suspension, DSP state save/restore, rollback,
+  and lease swapping. Call with the complete module instance set for
+  the affected graph; never attempt partial-generation handoffs.
+
+The adapter does **not** install itself into the existing client utility
+registry automatically, nor does it create graph wires or a remote server
+executor. Hosts must explicitly adopt it during instance creation and
+module reload, under their already-established graph/PTT barriers. A
+schema-changing module version is rejected on live replacement rather than
+silently abandoning wired pins; offline schema migration remains future
+work. Current adapter coverage is single-PCM processor instances; multiport,
+generator, control, and timer handoffs retain their existing specialized
+paths.
+
 An opt-in integration target `make test-graph-adapter` requires an
 installed `librustyrig` SDK and loads an actual DSP module. It is
 excluded from the standalone `make test` target to keep the patchbay
