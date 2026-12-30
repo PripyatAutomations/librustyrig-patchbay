@@ -132,6 +132,22 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
                         !klass->rate_min || klass->rate_max < klass->rate_min) {
                         set_error(error, "Invalid processor class metadata"); goto fail;
                     }
+                    /* Pin discovery must never publish a class whose
+                     * schema includes unknown payloads, ambiguous IDs or
+                     * a missing channel contract. Reject before loading. */
+                    for (uint32_t k=0;k<klass->port_count;k++) {
+                        const rr_block_plugin_port_v1_t *p=&klass->ports[k];
+                        if (!p->id || !*p->id || !p->channels ||
+                            p->signal<RR_BLOCK_PLUGIN_PCM_F32 ||
+                            p->signal>RR_BLOCK_PLUGIN_BOOLEAN) {
+                            set_error(error,"Invalid processor pin descriptor"); goto fail;
+                        }
+                        for (uint32_t n=k+1;n<klass->port_count;n++)
+                            if (klass->ports[n].id &&
+                                !strcmp(p->id,klass->ports[n].id)) {
+                                set_error(error,"Duplicate processor pin ID"); goto fail;
+                            }
+                    }
                     matched = true;
                 }
             }
@@ -222,8 +238,10 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
                 uint32_t inputs=0,outputs=0;
                 for (uint32_t k=0;k<c->port_count;k++) {
                     const rr_block_plugin_port_v1_t *p=&c->ports[k];
-                    if (!p->id || !*p->id || !p->channels) {
-                        set_error(error,"Invalid multiport port ID"); goto fail;
+                    if (!p->id || !*p->id || !p->channels ||
+                        p->signal<RR_BLOCK_PLUGIN_PCM_F32 ||
+                        p->signal>RR_BLOCK_PLUGIN_BOOLEAN) {
+                        set_error(error,"Invalid multiport pin descriptor"); goto fail;
                     }
                     for (uint32_t n=k+1;n<c->port_count;n++)
                         if (!strcmp(p->id,c->ports[n].id ? c->ports[n].id : "")) {
