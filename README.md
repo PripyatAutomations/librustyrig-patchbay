@@ -79,6 +79,28 @@ The directory scan test exercises this inventory with a live Beep Buster
 module and a multiport switch, including capacity truncation and the
 lack of invented pin contracts on descriptor-only logic modules.
 
+The inventory also provides `socket_id`, deterministically derived from
+the immutable provider pin symbol via `rrpb_pin_socket_id()`. This is a
+module-local 32-bit FNV-1a identifier. Duplicate IDs, invalid/overlong
+symbols, and hash collisions within a class reject that module generation
+on load; **never** resolve conflicts by renumbering pins according to their
+array order. Layout changes and translated captions cannot move cables.
+
+Where both SDKs are available, an optional headless adapter
+`<rrpb/rustyrig.graph.adapter.h>` exposes
+`rrpb_register_lease_graph_pins(graph, instance, lease, pcm_rate_hz)`.
+It registers a complete v1 module's concrete PCM/CV/Boolean pins as one
+graph transaction, rolling back every socket on a rejected declaration.
+The adapter is deliberately **not** in `rrpb-core` and has no GTK or TUI
+dependency. It does not activate an executor, rewire live graphs, reload
+workers, or authorize TX/PTT; those remain host-controlled.
+
+An opt-in integration target `make test-graph-adapter` requires an
+installed `librustyrig` SDK and loads an actual DSP module. It is
+excluded from the standalone `make test` target to keep the patchbay
+core buildable without RustyRig. Neither this target nor the default tests
+have been run as part of the source changes.
+
 ## Current Debian outputs and further split
 
 Current binary packages are
