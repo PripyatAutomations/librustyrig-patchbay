@@ -482,10 +482,13 @@ static unsigned registry_scan_prefix(rrpb_registry *r, const char *directory,
         g_mutex_unlock(&r->lock);
         if (!already) {
             char *error = NULL;
-            if (rrpb_registry_load(r, path, &error))
+            if (rrpb_registry_load(r, path, &error)) {
                 count++;
-            else if (rejected)
-                ++*rejected;
+            } else {
+                if (rejected) ++*rejected;
+                g_debug("Patchbay module rejected: %s: %s", path,
+                        error ? error : "unknown loader error");
+            }
             g_free(error);
         }
         g_free(path);
@@ -508,9 +511,9 @@ static rrpb_registry *engine_default_registry;
 static rrpb_lease *engine_default_lease;
 static gpointer engine_default_init(gpointer directory) {
     rrpb_registry *registry = rrpb_registry_new(NULL);
+    unsigned loaded = 0, rejected = 0;
     if (registry) {
-        unsigned rejected = 0;
-        registry_scan_prefix(registry, directory, "rrpb-engine-", &rejected);
+        loaded = registry_scan_prefix(registry, directory, "rrpb-engine-", &rejected);
         rrpb_lease *lease = rrpb_registry_acquire(registry, "rr-core:audio/mixer.mono");
         const rrpb_engine_api_v1 *api = rrpb_lease_engine(lease);
         if (api) {
@@ -521,7 +524,9 @@ static gpointer engine_default_init(gpointer directory) {
         rrpb_lease_release(lease);
         rrpb_registry_free(registry);
     }
-    g_warning("RustyRig native PCM engine unavailable; mixer and resampler execution disabled");
+    g_warning("RustyRig native PCM engine unavailable; mixer and resampler execution disabled "
+              "(module directory: %s; registered: %u; rejected: %u)",
+              directory ? (const char *)directory : "(unset)", loaded, rejected);
     return NULL;
 }
 const rrpb_engine_api_v1 *rrpb_engine_default(const char *directory) {
