@@ -459,13 +459,14 @@ static unsigned registry_scan_prefix(rrpb_registry *r, const char *directory,
         size_t extlen = strlen(ext);
         if (length < 6 + 1 + 10 + extlen ||
             strcmp(name + length - extlen, ext)) continue;
-        const char *digits = name + length - extlen - 10;
-        if (digits[-1] != '-') continue;
-        bool valid = true;
-        for (size_t i = 0; i < 10; i++) {
-            if (digits[i] < '0' || digits[i] > '9') valid = false;
-        }
-        if (!valid) continue;
+        const char *end = name + length - extlen;
+        const char *digits = end;
+        while (digits > name && g_ascii_isdigit(digits[-1])) --digits;
+        const size_t width = (size_t)(end - digits);
+        /* Accept installed legacy generations and the expanded serial.
+         * Descriptor/ABI validation below remains authoritative. */
+        if ((width != 10 && width != 14) || digits <= name + 5 ||
+            digits[-1] != '-') continue;
         char *path = g_build_filename(directory, name, NULL);
         if (g_file_test(path, G_FILE_TEST_IS_SYMLINK) ||
             !g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
