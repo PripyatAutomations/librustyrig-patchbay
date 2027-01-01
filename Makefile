@@ -8,7 +8,7 @@ BUILD ?= build
 PREFIX ?= /usr
 LIBDIR ?= $(PREFIX)/lib/$(shell dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || echo)
 DESTDIR ?=
-GENERATION ?= $(shell date -u +%Y%m%d)01
+GENERATION ?= $(shell date -u +%Y%m%d)000001
 REVISION ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 NEXT_GENERATION := $(shell expr $(GENERATION) + 1)
 MODULE_DIR = $(LIBDIR)/rustyrig/patchbay
