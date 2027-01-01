@@ -154,6 +154,21 @@ bool rrpb_multiport_process(const rrpb_lease *lease, void *instance,
                             float *const *outputs, uint32_t output_count,
                             size_t frames, unsigned selected,
                             uint32_t *active);
+/* Prepared radio processor owns its generation lease and instance. All
+ * operations are serialized by the host. No processing-time allocation.
+ * Buffers must not overlap and capacities are in frames, not floats.
+ * A failed process latches a fault until an explicit quiesced reset.
+ * Destroy only after all callbacks have drained. */
+typedef struct rrpb_radio_processor rrpb_radio_processor;
+rrpb_radio_processor *rrpb_radio_processor_create(rrpb_registry *registry,
+    const char *type_id, const rrpb_radio_config *cfg);
+bool rrpb_radio_processor_process(rrpb_radio_processor *processor,
+    const rrpb_radio_input *input, rrpb_radio_output *output);
+bool rrpb_radio_processor_set_number(rrpb_radio_processor *processor,
+    const char *key, double value);
+bool rrpb_radio_processor_reset(rrpb_radio_processor *processor);
+bool rrpb_radio_processor_faulted(const rrpb_radio_processor *processor);
+void rrpb_radio_processor_destroy(rrpb_radio_processor *processor);
 void rrpb_lease_release(rrpb_lease *lease);
 /* Unloads superseded generations with zero outstanding leases, only when
  * can_unload is true. Host must quiesce graph workers and callbacks first.
