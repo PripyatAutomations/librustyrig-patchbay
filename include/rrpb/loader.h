@@ -35,7 +35,8 @@ void rrpb_registry_free(rrpb_registry *registry);
  */
 bool rrpb_registry_load(rrpb_registry *registry, const char *path, char **error);
 /* Scan one administrator-trusted absolute directory for immutable
- * rrpb-<family>-YYYYMMDDNN.<platform extension> files. Never follows
+ * rrpb-<family>-YYYYMMDDNNNNNN.<platform extension> files (legacy ten-digit
+ * generations also accepted). Never follows
  * symlinks; duplicate loaded paths are skipped. Untrusted or malformed
  * candidates are ignored. Returns the number newly registered.
  * 'rejected' receives the number of matching files that failed validation.
