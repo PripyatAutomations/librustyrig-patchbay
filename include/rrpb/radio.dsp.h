@@ -39,8 +39,20 @@ typedef struct {
  * Failure invalidates output and requires reset before processing resumes.
  * No allocation or unbounded waiting in process. Clock conversion is
  * explicit in the config and never implied by a PCM/IQ connection. */
+/* One algorithm per stable class ID. The graph negotiates rates within
+ * each range; create() may reject unsupported rate pairs. */
+typedef struct {
+   const char *type_id;
+   const char *input_id, *output_id;
+   rrpb_radio_signal input_signal, output_signal;
+   uint32_t input_rate_min, input_rate_max;
+   uint32_t output_rate_min, output_rate_max;
+} rrpb_radio_class;
+
 typedef struct {
    uint32_t size, abi_version;
+   const rrpb_radio_class *classes;
+   uint32_t class_count;
    void *(*create)(const char *type_id, const rrpb_radio_config *cfg);
    bool (*process)(void *instance, const rrpb_radio_input *in,
                    rrpb_radio_output *out);

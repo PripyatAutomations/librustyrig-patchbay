@@ -3,7 +3,7 @@
 The ordinary PCM processor ABI is intentionally not used to transport real IF
 or complex IQ. The new radio.dsp.h contract separates real IF, IQ pairs, and
 mono audio, with independent input/output clocks and bounded frame capacity.
-It is a provider contract only: registry discovery, graph negotiation,
+It is a provider contract only: registry discovery and class validation are implemented. Graph negotiation,
 execution, state handoff and WDSP adapters are subsequent work. Do not expose
 these classes as working blocks until the host can execute their typed pins.
 
@@ -17,3 +17,9 @@ explicitly routed. Hardware protection and PTT authorization remain separate.
 A provider lacking state transfer support must not be hot-replaced in an active
 graph. Deactivation and re-preparation are required until a state contract is
 implemented.
+
+Radio modules export `rrpb_radio_dsp_entry_v1`. Class IDs identify algorithms,
+not the implementation library (e.g. `rr-core:dsp/ssb-demodulator`). Each
+class has stable input/output symbols, explicit format and rate ranges.
+Providers are pinned by registry leases. The legacy PCM pin adapter does not
+publish radio pins; hosts must explicitly query `rrpb_lease_radio_class`.

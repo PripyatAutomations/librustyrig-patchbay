@@ -12,6 +12,7 @@
 #include <rrpb/tx.sequence.h>
 #include <rrpb/meters.h>
 #include <rrpb/generator.h>
+#include <rrpb/radio.dsp.h>
 typedef struct rrpb_registry rrpb_registry;
 typedef struct rrpb_lease rrpb_lease;
 typedef struct rrpb_engine_api_v1 rrpb_engine_api_v1;
@@ -64,9 +65,14 @@ enum {
     RRPB_CAP_SWITCH = 1u << 7,
     RRPB_CAP_SLEW = 1u << 8,
     RRPB_CAP_TX_SEQUENCE = 1u << 9,
-    RRPB_CAP_LOGIC_SIGNAL = 1u << 10
+    RRPB_CAP_LOGIC_SIGNAL = 1u << 10,
+    RRPB_CAP_RADIO_DSP = 1u << 11
 };
 uint32_t rrpb_lease_capabilities(const rrpb_lease *lease);
+/* Radio providers have a distinct typed clock contract; never expose them
+ * through the legacy PCM runtime or its fixed-rate pin adapter. */
+const rrpb_radio_dsp_api *rrpb_lease_radio_dsp(const rrpb_lease *lease);
+const rrpb_radio_class *rrpb_lease_radio_class(const rrpb_lease *lease);
 /* NULL for descriptor-only modules. Non-NULL processor callbacks are
  * validated against the stable block IDs during registration and remain
  * callable only while this generation's lease is held. */
