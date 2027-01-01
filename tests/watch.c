@@ -9,6 +9,7 @@
 typedef struct { GMainLoop *loop; unsigned loaded, rejected; bool timed_out; } state;
 static void on_update(unsigned loaded, unsigned rejected, void *arg) {
     state *s = arg;
+    g_assert_true(g_main_context_is_owner(g_main_loop_get_context(s->loop)));
     s->loaded += loaded;
     s->rejected += rejected;
     if (s->loaded) g_main_loop_quit(s->loop);
@@ -26,7 +27,11 @@ int main(int argc, char **argv) {
     g_assert_no_error(error);
     g_assert_nonnull(dir);
     rrpb_registry *registry = rrpb_registry_new(NULL);
-    state s = {.loop = g_main_loop_new(NULL, FALSE)};
+    /* A real host may run its graph on a private context. Never iterate
+     * the global default here: a wrongly attached debounce must fail. */
+    GMainContext *context = g_main_context_new();
+    g_main_context_push_thread_default(context);
+    state s = {.loop = g_main_loop_new(context, FALSE)};
     rrpb_watch *watch = rrpb_watch_new(registry, dir, on_update, &s, &error);
     g_assert_no_error(error);
     g_assert_nonnull(watch);
@@ -36,9 +41,12 @@ int main(int argc, char **argv) {
     g_assert_true(g_file_copy(src, dst, G_FILE_COPY_NONE, NULL,
                               NULL, NULL, &error));
     g_assert_no_error(error);
-    guint timer = g_timeout_add_seconds(5, on_timeout, &s);
+    GSource *timer = g_timeout_source_new_seconds(5);
+    g_source_set_callback(timer, on_timeout, &s, NULL);
+    g_source_attach(timer, context);
     g_main_loop_run(s.loop);
-    if (!s.timed_out) g_source_remove(timer);
+    g_source_destroy(timer);
+    g_source_unref(timer);
     g_assert_false(s.timed_out);
     g_assert_cmpuint(s.loaded, ==, 1);
     g_assert_cmpuint(s.rejected, ==, 0);
@@ -54,6 +62,8 @@ int main(int argc, char **argv) {
     g_free(dest);
     g_free(dir);
     g_main_loop_unref(s.loop);
+    g_main_context_pop_thread_default(context);
+    g_main_context_unref(context);
     puts("PASS: dpkg-style module creation triggers live registry refresh");
     return 0;
 }
