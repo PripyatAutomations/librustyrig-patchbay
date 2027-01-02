@@ -124,7 +124,7 @@ static bool band_output_name(uint32_t pin, uint32_t count,
 static const rrpb_band_selector_api_v2 band_api_v2={
     .size=sizeof(rrpb_band_selector_api_v2),
     .abi_version=RRPB_BAND_SELECTOR_ABI_VERSION_2,
-    .type_id="rr-core:control/band-selector-8",
+    .type_id="rr-core:control/band-selector",
     .frequency_input="FREQUENCY",
     .min_outputs=1,
     .max_outputs=RRPB_BAND_SELECTOR_MAX_OUTPUTS,
@@ -153,7 +153,8 @@ rrpb_band_selector_entry_v1(uint32_t version) {
 
 static const rrpb_block_descriptor blocks[] = {
     { "switch:ab", "Switch, A/B", "Routing", 1 },
-    { "rr-core:control/band-selector-8", "Band Selector (8)", "Control", 1 }
+    { "rr-core:control/band-selector-8", "Band Selector (8, legacy)", "Control", 1 },
+    { "rr-core:control/band-selector", "Band Selector", "Control", 1 }
 };
 static const rrpb_module_descriptor descriptor = {
     .size = sizeof(rrpb_module_descriptor),
