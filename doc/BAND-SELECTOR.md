@@ -1,45 +1,80 @@
-# Frequency → Band Selector (8 outputs)
+# Configurable frequency-to-band selector
 
-Block type: `rr-core:control/band-selector-8`  
-Category: Control
+Types:
+- `rr-core:control/band-selector`: new dynamic 1–32-output type, v2 ABI.
+- `rr-core:control/band-selector-8`: original fixed-eight-output
+  compatibility descriptor and v1 ABI; do not change its persisted pins.
 
-The patchbay routing module now exports a host-neutral multi-output
-decoder (`rrpb_band_selector_entry_v1`). It accepts one numeric **FREQUENCY**
-input measured in absolute **Hz** and produces eight stable output pins
-(`BAND1` through `BAND8`), with exactly one output high at 10 V.
+## Per-instance Properties specification
 
-Each instance must have an operator-defined set of eight half-open ranges
-(`[start_hz, stop_hz)`). No fixed ham-band plan is assumed: the mapping
-belongs to the actual board/filter wiring. An unset range is `0,0`.
-Ranges must not overlap. Invalid/unavailable frequency or bad configuration
-deasserts every output; an unmatched valid frequency also leaves all low.
-That is essential when switching physical RF relays.
+A block instance needs persistent properties independent of the selected rig:
 
-Intended graph wiring:
+| Property | Type | UI |
+| --- | --- | --- |
+| `band_count` | integer 1..32 | Number of bands (spin control) |
+| `band.N.low_hz` | uint64 | Band N lower cutoff (inclusive) |
+| `band.N.high_hz` | uint64 | Band N upper cutoff (exclusive) |
+| `band.N.label` | optional text | Display label, e.g. 40m |
+| `band.N.enabled` | boolean | Optional independent enable |
+| `selected_band` | derived | Read-only matched band number, 0=none |
+
+Frequency is a NUMBER input in **Hz**, not a property bound to a
+particular VFO: operator wires the intended VFO's frequency output.
+Provide 1–32 persistent outputs named `BAND1`..`BAND32`.
+Their identities do not move when count changes; increasing count
+adds outputs at the bottom. Decreasing count should warn about and
+remove wires to pins outside the new range, without silently remapping
+any remaining wires.
+
+Each range must satisfy `0 < low_hz < high_hz`. Enabled ranges must
+not overlap. Adjacent boundaries are permitted; intervals are
+`[low_hz, high_hz)`. UI should show Hz/kHz/MHz formatting and allow
+precise numerical entry (integer Hz in the persisted model).
+No built-in band plan is required: actual RF filter switching windows
+are specific to each operator's hardware.
+
+Valid matched frequency: exactly one pin HIGH (10 V), all others LOW.
+Unmatched: all LOW. Missing/NaN/out-of-range frequency, corrupted
+configuration, or an upstream unavailable input: all LOW. No latching
+of the previous band after loss of input. Connected GPIO outputs must
+have an explicit deasserted safe state.
+
+The v2 pure evaluator and stable-pin-name generator are now in
+`rrpb.routing` and have unit coverage. **Remaining host work:**
+wire the module's new multi-output ABI into the graph runtime and the
+per-block Properties UI, persist the model, and implement CV-to-GPIO
+wire delivery. Merely installing the module does not make the new pins
+or property sheet functional in GTK or rrserver.
+
+## Intentional graph separation
 
 ```text
-Rig VFO A (frequency Hz)
+Rig VFO A: frequency (Hz)
         |
         v
-  Band Selector (8) ---- BAND1 ---> GPIO output (band relay #1)
-       |                BAND2 ---> GPIO output (band relay #2)
-       |                BAND3 ---> GPIO output (band relay #3)
-       |                    ...
-       +---------------- BAND8 ---> GPIO output (band relay #8)
+Band Selector (properties: count + cutoffs)
+   | BAND1        | BAND2       | BAND3    ...
+   v              v             v
+  GPIO relay 1   GPIO relay 2  GPIO relay 3
+       \           |          /
+        physical RF filter/band-switch assembly
 ```
 
-The block does **not** call GPIO directly, select a board profile, or
-auto-plumb server wires. An operator wires each output to the existing
-server GPIO control block explicitly. RX/TX sequencing must ensure
-break-before-make when the physical hardware requires it. For a GPIO
-binary-encoded filter board, use a separate encoding module instead
-of connecting one-hot outputs directly.
+The selector only chooses a control output. A downstream **physical
+filter model** should be a separate graph block representing an LPF,
+BPF, preselector or cascade. Its properties should eventually support
+measured or estimated magnitude response vs frequency, insertion loss
+(dB), cutoff frequencies, stopband attenuation, return loss and power
+rating where known. Frequency-dependent curves can feed a graph
+prediction/preview path, but must not silently alter the actual DSP
+audio/IQ signal. Keep RF-control outputs, RF-signal modeling and
+digital IQ/PCM filtering as distinct, explicitly typed connections.
 
-**Integration remaining:** the host graph must learn the new multi-output
-ABI, expose eight stable NUMERIC output sockets, provide a persistent
-per-instance range editor, and publish the VFO frequency as a graph
-numeric control signal. The current server GPIO link infrastructure
-accepts GPIO-to-GPIO links, not arbitrary patchbay CV sources, so that
-boundary also needs an adapter before this can operate physical pins.
-Until those pieces land, this is a discoverable patchbay descriptor and
-tested pure evaluator, **not yet a functioning hardware routing path**.
+Where safe switching requires it, add a sequencing/interlock block
+between the selector and GPIO (deassert old path, settle, then assert
+new path). Do not hide a generic switch delay in `backend.sbitx`.
+
+The same arrangement should serve later hardware targets, including
+the **Corvus Radioberry branch**. A radio backend publishes frequency
+and board resources; the operator decides wiring via compound blocks,
+pages and trunks, without hard-coded band-to-GPIO assumptions.
