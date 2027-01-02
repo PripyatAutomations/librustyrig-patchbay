@@ -38,8 +38,13 @@ configuration, or an upstream unavailable input: all LOW. No latching
 of the previous band after loss of input. Connected GPIO outputs must
 have an explicit deasserted safe state.
 
-The v2 pure evaluator and stable-pin-name generator are now in
-`rrpb.routing` and have unit coverage. **Remaining host work:**
+The v2 pure evaluator and stable-pin-name generator, plus the v3
+property discovery/validation interface, are in `rrpb.routing` with
+unit coverage. The v3 API enumerates `band_count`, per-band cutoff Hz
+and labels, validates the complete instance configuration before use,
+and deasserts all outputs when settings are invalid. The host must
+persist this model and apply edits atomically, including pin removal
+warnings when reducing `band_count`. **Remaining host work:**
 wire the module's new multi-output ABI into the graph runtime and the
 per-block Properties UI, persist the model, and implement CV-to-GPIO
 wire delivery. Merely installing the module does not make the new pins
