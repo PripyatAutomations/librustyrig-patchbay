@@ -30,9 +30,13 @@ make
 Requires a C compiler, GLib and gmodule-2.0 development files. Example:
 `pkg-config --modversion gmodule-2.0`.
 
-`GENERATION=YYYYMMDDNN` identifies an immutable module build. Production
-builds must allocate NN without collision and supply a source revision;
-the default `01` is for bootstrap testing, not concurrent CI releases.
+`GENERATION=YYYYMMDDNNNNNN` identifies an immutable module build. Debian
+packaging uses the UTC date and a six-digit rrpk build revision (1–999999).
+The loader compares uint64_t generations numerically; the expanded format
+supersedes existing ten-digit generations without changing the module ABI.
+Production builds must allocate revisions without collision and supply a
+source revision; the default `000001` is for bootstrap testing, not
+concurrent CI releases.
 
 ## Contract
 

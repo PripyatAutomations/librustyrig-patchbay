@@ -12,6 +12,7 @@ typedef struct {
     const rrpb_control_api_v1 *control;
     const rrpb_logic_signal_api_v1 *logic_signal;
     const rrpb_pcm_multiport_api_v1_t *multiport;
+    const rrpb_radio_dsp_api *radio;
     const rrpb_timer_api_v1 *timer;
     const rrpb_slew_api_v1 *slew;
     const rrpb_tx_sequence_api_v1 *tx_sequence;
@@ -62,6 +63,8 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     rrpb_control_entry_v1_fn control_entry = NULL;
     rrpb_logic_signal_entry_v1_fn signal_entry = NULL;
     rrpb_pcm_multiport_entry_v1_fn multiport_entry = NULL;
+    rrpb_radio_dsp_entry_fn radio_entry = NULL;
+    const rrpb_radio_dsp_api *radio = NULL;
     rrpb_timer_entry_v1_fn timer_entry = NULL;
     rrpb_slew_entry_v1_fn slew_entry = NULL;
     rrpb_tx_sequence_entry_v1_fn tx_sequence_entry = NULL;
@@ -395,6 +398,37 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
             }
         }
     }
+    if (g_module_symbol(lib, "rrpb_radio_dsp_entry_v1", (gpointer *)&radio_entry)) {
+        radio = radio_entry ? radio_entry(RRPB_RADIO_DSP_ABI) : NULL;
+        if (!radio || radio->size != sizeof(*radio) ||
+            radio->abi_version != RRPB_RADIO_DSP_ABI ||
+            !radio->classes || !radio->class_count ||
+            radio->class_count != d->block_count ||
+            !radio->create || !radio->process || !radio->reset ||
+            !radio->set_number || !radio->destroy || runtime || multiport) {
+            set_error(error, "Invalid radio DSP runtime ABI"); goto fail;
+        }
+        for (size_t i = 0; i < d->block_count; i++) {
+            unsigned found = 0;
+            for (uint32_t j = 0; j < radio->class_count; j++) {
+                const rrpb_radio_class *k = &radio->classes[j];
+                if (!k->type_id || strcmp(k->type_id, d->blocks[i].type_id)) continue;
+                uint32_t in = rrpb_pin_socket_id(k->input_id);
+                uint32_t out = rrpb_pin_socket_id(k->output_id);
+                if (!in || !out || in == out ||
+                    k->input_signal < RRPB_RADIO_REAL_IF || k->input_signal > RRPB_RADIO_AUDIO ||
+                    k->output_signal < RRPB_RADIO_REAL_IF || k->output_signal > RRPB_RADIO_AUDIO ||
+                    !k->input_rate_min || k->input_rate_max < k->input_rate_min ||
+                    !k->output_rate_min || k->output_rate_max < k->output_rate_min) {
+                    set_error(error, "Invalid radio DSP class format"); goto fail;
+                }
+                found++;
+            }
+            if (found != 1) {
+                set_error(error, "Radio DSP class IDs differ from catalog"); goto fail;
+            }
+        }
+    }
     g_mutex_lock(&r->lock);
     for (guint i = 0; i < r->generations->len; i++) {
         generation *old = g_ptr_array_index(r->generations, i);
@@ -424,6 +458,7 @@ bool rrpb_registry_load(rrpb_registry *r, const char *path, char **error) {
     gen->control = control;
     gen->logic_signal = logic_signal;
     gen->multiport = multiport;
+    gen->radio = radio;
     gen->timer = timer;
     gen->slew = slew;
     gen->tx_sequence = tx_sequence;
@@ -459,13 +494,14 @@ static unsigned registry_scan_prefix(rrpb_registry *r, const char *directory,
         size_t extlen = strlen(ext);
         if (length < 6 + 1 + 10 + extlen ||
             strcmp(name + length - extlen, ext)) continue;
-        const char *digits = name + length - extlen - 10;
-        if (digits[-1] != '-') continue;
-        bool valid = true;
-        for (size_t i = 0; i < 10; i++) {
-            if (digits[i] < '0' || digits[i] > '9') valid = false;
-        }
-        if (!valid) continue;
+        const char *end = name + length - extlen;
+        const char *digits = end;
+        while (digits > name && g_ascii_isdigit(digits[-1])) --digits;
+        const size_t width = (size_t)(end - digits);
+        /* Accept installed legacy generations and the expanded serial.
+         * Descriptor/ABI validation below remains authoritative. */
+        if ((width != 10 && width != 14) || digits <= name + 5 ||
+            digits[-1] != '-') continue;
         char *path = g_build_filename(directory, name, NULL);
         if (g_file_test(path, G_FILE_TEST_IS_SYMLINK) ||
             !g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
@@ -481,10 +517,13 @@ static unsigned registry_scan_prefix(rrpb_registry *r, const char *directory,
         g_mutex_unlock(&r->lock);
         if (!already) {
             char *error = NULL;
-            if (rrpb_registry_load(r, path, &error))
+            if (rrpb_registry_load(r, path, &error)) {
                 count++;
-            else if (rejected)
-                ++*rejected;
+            } else {
+                if (rejected) ++*rejected;
+                g_debug("Patchbay module rejected: %s: %s", path,
+                        error ? error : "unknown loader error");
+            }
             g_free(error);
         }
         g_free(path);
@@ -507,9 +546,9 @@ static rrpb_registry *engine_default_registry;
 static rrpb_lease *engine_default_lease;
 static gpointer engine_default_init(gpointer directory) {
     rrpb_registry *registry = rrpb_registry_new(NULL);
+    unsigned loaded = 0, rejected = 0;
     if (registry) {
-        unsigned rejected = 0;
-        registry_scan_prefix(registry, directory, "rrpb-engine-", &rejected);
+        loaded = registry_scan_prefix(registry, directory, "rrpb-engine-", &rejected);
         rrpb_lease *lease = rrpb_registry_acquire(registry, "rr-core:audio/mixer.mono");
         const rrpb_engine_api_v1 *api = rrpb_lease_engine(lease);
         if (api) {
@@ -520,7 +559,9 @@ static gpointer engine_default_init(gpointer directory) {
         rrpb_lease_release(lease);
         rrpb_registry_free(registry);
     }
-    g_warning("RustyRig native PCM engine unavailable; mixer and resampler execution disabled");
+    g_warning("RustyRig native PCM engine unavailable; mixer and resampler execution disabled "
+              "(module directory: %s; registered: %u; rejected: %u)",
+              directory ? (const char *)directory : "(unset)", loaded, rejected);
     return NULL;
 }
 const rrpb_engine_api_v1 *rrpb_engine_default(const char *directory) {
@@ -619,7 +660,8 @@ uint32_t rrpb_lease_capabilities(const rrpb_lease *l) {
            (g->switch_api ? RRPB_CAP_SWITCH : 0u) |
            (g->slew ? RRPB_CAP_SLEW : 0u) |
            (g->tx_sequence ? RRPB_CAP_TX_SEQUENCE : 0u) |
-           (g->logic_signal ? RRPB_CAP_LOGIC_SIGNAL : 0u);
+           (g->logic_signal ? RRPB_CAP_LOGIC_SIGNAL : 0u) |
+           (g->radio ? RRPB_CAP_RADIO_DSP : 0u);
 }
 const rrpb_block_descriptor *rrpb_lease_block(const rrpb_lease *l) {
     return l ? l->block : NULL;
@@ -668,6 +710,17 @@ size_t rrpb_lease_pins(const rrpb_lease *l, rrpb_pin_info *out,
             .output=p->output,.channels=p->channels};
     }
     return ports ? count : 0;
+}
+const rrpb_radio_dsp_api *rrpb_lease_radio_dsp(const rrpb_lease *l) {
+    return l ? l->gen->radio : NULL;
+}
+const rrpb_radio_class *rrpb_lease_radio_class(const rrpb_lease *l) {
+    const rrpb_radio_dsp_api *api = rrpb_lease_radio_dsp(l);
+    if (!api || !l->block) return NULL;
+    for (uint32_t i = 0; i < api->class_count; i++)
+        if (!strcmp(api->classes[i].type_id, l->block->type_id))
+            return &api->classes[i];
+    return NULL;
 }
 const rr_block_plugin_api_v1_t *rrpb_lease_runtime(const rrpb_lease *l) {
     return l ? l->gen->runtime : NULL;

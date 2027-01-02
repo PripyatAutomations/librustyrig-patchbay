@@ -12,6 +12,7 @@
 #include <rrpb/tx.sequence.h>
 #include <rrpb/meters.h>
 #include <rrpb/generator.h>
+#include <rrpb/radio.dsp.h>
 typedef struct rrpb_registry rrpb_registry;
 typedef struct rrpb_lease rrpb_lease;
 typedef struct rrpb_engine_api_v1 rrpb_engine_api_v1;
@@ -35,7 +36,8 @@ void rrpb_registry_free(rrpb_registry *registry);
  */
 bool rrpb_registry_load(rrpb_registry *registry, const char *path, char **error);
 /* Scan one administrator-trusted absolute directory for immutable
- * rrpb-<family>-YYYYMMDDNN.<platform extension> files. Never follows
+ * rrpb-<family>-YYYYMMDDNNNNNN.<platform extension> files (legacy ten-digit
+ * generations also accepted). Never follows
  * symlinks; duplicate loaded paths are skipped. Untrusted or malformed
  * candidates are ignored. Returns the number newly registered.
  * 'rejected' receives the number of matching files that failed validation.
@@ -63,9 +65,14 @@ enum {
     RRPB_CAP_SWITCH = 1u << 7,
     RRPB_CAP_SLEW = 1u << 8,
     RRPB_CAP_TX_SEQUENCE = 1u << 9,
-    RRPB_CAP_LOGIC_SIGNAL = 1u << 10
+    RRPB_CAP_LOGIC_SIGNAL = 1u << 10,
+    RRPB_CAP_RADIO_DSP = 1u << 11
 };
 uint32_t rrpb_lease_capabilities(const rrpb_lease *lease);
+/* Radio providers have a distinct typed clock contract; never expose them
+ * through the legacy PCM runtime or its fixed-rate pin adapter. */
+const rrpb_radio_dsp_api *rrpb_lease_radio_dsp(const rrpb_lease *lease);
+const rrpb_radio_class *rrpb_lease_radio_class(const rrpb_lease *lease);
 /* NULL for descriptor-only modules. Non-NULL processor callbacks are
  * validated against the stable block IDs during registration and remain
  * callable only while this generation's lease is held. */
@@ -147,6 +154,21 @@ bool rrpb_multiport_process(const rrpb_lease *lease, void *instance,
                             float *const *outputs, uint32_t output_count,
                             size_t frames, unsigned selected,
                             uint32_t *active);
+/* Prepared radio processor owns its generation lease and instance. All
+ * operations are serialized by the host. No processing-time allocation.
+ * Buffers must not overlap and capacities are in frames, not floats.
+ * A failed process latches a fault until an explicit quiesced reset.
+ * Destroy only after all callbacks have drained. */
+typedef struct rrpb_radio_processor rrpb_radio_processor;
+rrpb_radio_processor *rrpb_radio_processor_create(rrpb_registry *registry,
+    const char *type_id, const rrpb_radio_config *cfg);
+bool rrpb_radio_processor_process(rrpb_radio_processor *processor,
+    const rrpb_radio_input *input, rrpb_radio_output *output);
+bool rrpb_radio_processor_set_number(rrpb_radio_processor *processor,
+    const char *key, double value);
+bool rrpb_radio_processor_reset(rrpb_radio_processor *processor);
+bool rrpb_radio_processor_faulted(const rrpb_radio_processor *processor);
+void rrpb_radio_processor_destroy(rrpb_radio_processor *processor);
 void rrpb_lease_release(rrpb_lease *lease);
 /* Unloads superseded generations with zero outstanding leases, only when
  * can_unload is true. Host must quiesce graph workers and callbacks first.

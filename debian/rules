@@ -68,13 +68,14 @@ RRPB_CORE := 0
 RRPB_DEV := 0
 endif
 # rrpk writes a monotonically increasing +rNN revision for each local source
-# build. Restrict NN to two digits; collision must fail, not replace a live DSO.
+# build. Reserve six digits for the serial so generation order remains
+# numeric across dates and revisions, including existing ten-digit builds.
 RRPB_SERIAL_RAW := $(shell dpkg-parsechangelog -SVersion | sed -n 's/.*+r\([0-9][0-9]*\)$$/\1/p')
 RRPB_SERIAL := $(if $(RRPB_SERIAL_RAW),$(RRPB_SERIAL_RAW),1)
-ifneq ($(shell test $(RRPB_SERIAL) -ge 1 -a $(RRPB_SERIAL) -le 99 && echo yes),yes)
-$(error Patchbay build revision $(RRPB_SERIAL) outside YYYYMMDDNN 01..99; start a new version series)
+ifneq ($(shell test $(RRPB_SERIAL) -ge 1 -a $(RRPB_SERIAL) -le 999999 && echo yes),yes)
+$(error Patchbay build revision $(RRPB_SERIAL) outside YYYYMMDDNNNNNN 1..999999)
 endif
-RRPB_GENERATION := $(shell date -u +%Y%m%d)$(shell printf '%02d' $(RRPB_SERIAL))
+RRPB_GENERATION := $(shell date -u +%Y%m%d)$(shell printf '%06d' $(RRPB_SERIAL))
 %:
 	dh $@
 override_dh_auto_build:

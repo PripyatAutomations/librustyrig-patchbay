@@ -8,7 +8,8 @@ int main(int argc, char **argv) {
     rrpb_registry *r = rrpb_registry_new(NULL);
     unsigned rejected = 0;
     g_assert_nonnull(r);
-    g_assert_cmpuint(rrpb_registry_scan(r, path, &rejected), ==, 11);
+    /* Twelve module families plus the native PCM engine. */
+    g_assert_cmpuint(rrpb_registry_scan(r, path, &rejected), ==, 13);
     g_assert_cmpuint(rejected, ==, 0);
     for (unsigned i = 0; i < 2; i++) {
         rrpb_lease *a = rrpb_registry_acquire(r, "rr-core:audio/squelch");

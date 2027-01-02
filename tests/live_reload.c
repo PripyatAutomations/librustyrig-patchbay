@@ -72,8 +72,9 @@ int main(int argc, char **argv) {
     rrpb_watch *watch = rrpb_watch_new(f.registry, directory,
                                        on_discovered, &f, NULL);
     g_assert_nonnull(watch);
-    char *dest = g_build_filename(directory,
-                                  "rrpb-audio-2026122702." G_MODULE_SUFFIX, NULL);
+    char *basename = g_path_get_basename(argv[2]);
+    char *dest = g_build_filename(directory, basename, NULL);
+    g_free(basename);
     GFile *source = g_file_new_for_path(argv[2]);
     GFile *target = g_file_new_for_path(dest);
     g_assert_true(g_file_copy(source, target, G_FILE_COPY_NONE, NULL,

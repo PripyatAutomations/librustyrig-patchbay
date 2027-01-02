@@ -28,7 +28,7 @@ typedef struct rrpb_module_descriptor {
     uint32_t abi_version;
     const char *abi_fingerprint;
     const char *module_id;          /* stable module identity */
-    uint64_t generation;           /* YYYYMMDDNN, UTC, nonzero */
+    uint64_t generation;           /* numeric build generation, UTC YYYYMMDDNNNNNN */
     const char *source_revision;    /* diagnostic only */
     const rrpb_block_descriptor *blocks;
     size_t block_count;
