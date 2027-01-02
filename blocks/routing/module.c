@@ -4,6 +4,7 @@
 #include <rrpb/band.selector.h>
 #include <string.h>
 #include <math.h>
+#include <stdio.h>
 #ifndef RRPB_GENERATION
 #error "RRPB_GENERATION must be set"
 #endif
@@ -78,6 +79,64 @@ static bool band_evaluate(double frequency_hz,
     }
     return true;
 }
+static bool band_evaluate_flexible(double frequency_hz,
+                                   const rrpb_band_range_v1 *ranges,
+                                   uint32_t count, double *out,
+                                   uint32_t capacity) {
+    if (!out || !count || count>RRPB_BAND_SELECTOR_MAX_OUTPUTS ||
+        capacity<count)
+        return false;
+    for (uint32_t i=0;i<count;i++)
+        out[i]=0.;
+    if (!ranges || !isfinite(frequency_hz) || frequency_hz<0. ||
+        frequency_hz>UINT64_C(1000000000000) ||
+        frequency_hz!=floor(frequency_hz))
+        return false;
+    for (uint32_t i=0;i<count;i++) {
+        const uint64_t start=ranges[i].start_hz;
+        const uint64_t stop=ranges[i].stop_hz;
+        if (!start || stop<=start || stop>UINT64_C(1000000000000))
+            return false;
+        for (uint32_t j=0;j<i;j++) {
+            if (start<ranges[j].stop_hz &&
+                ranges[j].start_hz<stop)
+                return false;
+        }
+    }
+    const uint64_t hz=(uint64_t)frequency_hz;
+    for (uint32_t i=0;i<count;i++) {
+        if (hz>=ranges[i].start_hz && hz<ranges[i].stop_hz) {
+            out[i]=10.;
+            break;
+        }
+    }
+    return true;
+}
+static bool band_output_name(uint32_t pin, uint32_t count,
+                             char *name, size_t capacity) {
+    if (!name || !capacity || !count ||
+        count>RRPB_BAND_SELECTOR_MAX_OUTPUTS ||
+        pin<1 || pin>count)
+        return false;
+    int n=snprintf(name,capacity,"BAND%u",pin);
+    return n>0 && (size_t)n<capacity;
+}
+static const rrpb_band_selector_api_v2 band_api_v2={
+    .size=sizeof(rrpb_band_selector_api_v2),
+    .abi_version=RRPB_BAND_SELECTOR_ABI_VERSION_2,
+    .type_id="rr-core:control/band-selector-8",
+    .frequency_input="FREQUENCY",
+    .min_outputs=1,
+    .max_outputs=RRPB_BAND_SELECTOR_MAX_OUTPUTS,
+    .output_name=band_output_name,
+    .evaluate=band_evaluate_flexible
+};
+RRPB_EXPORT const rrpb_band_selector_api_v2 *
+rrpb_band_selector_entry_v2(uint32_t version) {
+    return version==RRPB_BAND_SELECTOR_ABI_VERSION_2 ?
+           &band_api_v2 : NULL;
+}
+
 static const rrpb_band_selector_api_v1 band_api={
     .size=sizeof(rrpb_band_selector_api_v1),
     .abi_version=RRPB_BAND_SELECTOR_ABI_VERSION,
