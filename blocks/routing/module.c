@@ -137,6 +137,95 @@ rrpb_band_selector_entry_v2(uint32_t version) {
            &band_api_v2 : NULL;
 }
 
+/* v3 exposes editable field metadata and one validated value model.
+ * The host keeps the actual settings and decides graph pin lifecycle. */
+static bool band_config_validate(const rrpb_band_config_v3 *config) {
+    if (!config || !config->band_count ||
+        config->band_count>RRPB_BAND_SELECTOR_MAX_OUTPUTS)
+        return false;
+    for (uint32_t i=0;i<config->band_count;i++) {
+        const rrpb_band_setting_v3 *current=&config->bands[i];
+        if (!current->low_hz || current->high_hz<=current->low_hz ||
+            current->high_hz>UINT64_C(1000000000000) ||
+            !memchr(current->label,0,sizeof(current->label)))
+            return false;
+        for (uint32_t j=0;j<i;j++) {
+            const rrpb_band_setting_v3 *prior=&config->bands[j];
+            if (current->low_hz<prior->high_hz &&
+                prior->low_hz<current->high_hz)
+                return false;
+        }
+    }
+    return true;
+}
+static uint32_t band_property_count(uint32_t count) {
+    return count && count<=RRPB_BAND_SELECTOR_MAX_OUTPUTS ?
+           1u+count*3u : 0u;
+}
+static bool band_property_at(uint32_t count,uint32_t index,
+                             rrpb_band_property_v3 *out) {
+    if (!out || index>=band_property_count(count))
+        return false;
+    memset(out,0,sizeof(*out));
+    if (!index) {
+        out->kind=RRPB_BAND_PROPERTY_COUNT;
+        snprintf(out->key,sizeof(out->key),"band_count");
+        snprintf(out->display_name,sizeof(out->display_name),"Number of bands");
+        return true;
+    }
+    const uint32_t band=(index-1u)/3u+1u;
+    const uint32_t field=(index-1u)%3u;
+    const char *key=field==0?"low_hz":field==1?"high_hz":"label";
+    const char *label=field==0?"Lower cutoff (Hz)":
+                      field==1?"Upper cutoff (Hz)":"Label";
+    out->kind=field==0?RRPB_BAND_PROPERTY_LOW_HZ:
+              field==1?RRPB_BAND_PROPERTY_HIGH_HZ:
+              RRPB_BAND_PROPERTY_LABEL;
+    out->band=band;
+    snprintf(out->key,sizeof(out->key),"band.%u.%s",band,key);
+    snprintf(out->display_name,sizeof(out->display_name),
+             "Band %u %s",band,label);
+    return true;
+}
+static bool band_config_evaluate(double hz,const rrpb_band_config_v3 *config,
+                                 double *out,uint32_t capacity) {
+    if (!out || !config || !config->band_count ||
+        config->band_count>RRPB_BAND_SELECTOR_MAX_OUTPUTS ||
+        capacity<config->band_count)
+        return false;
+    for (uint32_t i=0;i<config->band_count;i++)
+        out[i]=0.;
+    if (!band_config_validate(config) || !isfinite(hz) || hz<0. ||
+        hz>UINT64_C(1000000000000) || hz!=floor(hz))
+        return false;
+    const uint64_t frequency=(uint64_t)hz;
+    for (uint32_t i=0;i<config->band_count;i++) {
+        if (frequency>=config->bands[i].low_hz &&
+            frequency<config->bands[i].high_hz) {
+            out[i]=10.;
+            break;
+        }
+    }
+    return true;
+}
+static const rrpb_band_selector_api_v3 band_api_v3={
+    .size=sizeof(rrpb_band_selector_api_v3),
+    .abi_version=RRPB_BAND_SELECTOR_ABI_VERSION_3,
+    .type_id="rr-core:control/band-selector",
+    .min_bands=1,
+    .max_bands=RRPB_BAND_SELECTOR_MAX_OUTPUTS,
+    .validate=band_config_validate,
+    .property_count=band_property_count,
+    .property_at=band_property_at,
+    .output_name=band_output_name,
+    .evaluate=band_config_evaluate
+};
+RRPB_EXPORT const rrpb_band_selector_api_v3 *
+rrpb_band_selector_entry_v3(uint32_t version) {
+    return version==RRPB_BAND_SELECTOR_ABI_VERSION_3 ?
+           &band_api_v3 : NULL;
+}
+
 static const rrpb_band_selector_api_v1 band_api={
     .size=sizeof(rrpb_band_selector_api_v1),
     .abi_version=RRPB_BAND_SELECTOR_ABI_VERSION,
