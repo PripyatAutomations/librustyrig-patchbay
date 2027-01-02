@@ -15,7 +15,6 @@ A block instance needs persistent properties independent of the selected rig:
 | `band.N.low_hz` | uint64 | Band N lower cutoff (inclusive) |
 | `band.N.high_hz` | uint64 | Band N upper cutoff (exclusive) |
 | `band.N.label` | optional text | Display label, e.g. 40m |
-| `band.N.enabled` | boolean | Optional independent enable |
 | `selected_band` | derived | Read-only matched band number, 0=none |
 
 Frequency is a NUMBER input in **Hz**, not a property bound to a
@@ -26,7 +25,7 @@ adds outputs at the bottom. Decreasing count should warn about and
 remove wires to pins outside the new range, without silently remapping
 any remaining wires.
 
-Each range must satisfy `0 < low_hz < high_hz`. Enabled ranges must
+Each range must satisfy `0 < low_hz < high_hz`. Configured ranges must
 not overlap. Adjacent boundaries are permitted; intervals are
 `[low_hz, high_hz)`. UI should show Hz/kHz/MHz formatting and allow
 precise numerical entry (integer Hz in the persisted model).
