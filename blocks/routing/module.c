@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include <rrpb/abi.h>
 #include <rrpb/control.h>
+#include <rrpb/band.selector.h>
 #include <string.h>
 #include <math.h>
 #ifndef RRPB_GENERATION
@@ -34,8 +35,66 @@ RRPB_EXPORT const rrpb_control_api_v1 *rrpb_control_entry_v1(uint32_t version) {
     return version==RRPB_CONTROL_ABI_VERSION ? &control_api : NULL;
 }
 
+/* The frequency decoder is independent of band-switch hardware.
+ * Only the host may turn these CV outputs into GPIO operations. */
+static const char *const band_outputs[]={
+    "BAND1", "BAND2", "BAND3", "BAND4",
+    "BAND5", "BAND6", "BAND7", "BAND8"
+};
+static bool band_evaluate(double frequency_hz,
+                          const rrpb_band_range_v1 *ranges,
+                          uint32_t count, double *out, uint32_t capacity) {
+    if (!out || capacity<RRPB_BAND_SELECTOR_OUTPUTS)
+        return false;
+    for (unsigned i=0;i<RRPB_BAND_SELECTOR_OUTPUTS;i++)
+        out[i]=0.;
+    if (!ranges || count!=RRPB_BAND_SELECTOR_OUTPUTS ||
+        !isfinite(frequency_hz) || frequency_hz<0. ||
+        frequency_hz>UINT64_C(1000000000000) ||
+        frequency_hz!=floor(frequency_hz))
+        return false;
+
+    for (unsigned i=0;i<count;i++) {
+        const uint64_t a=ranges[i].start_hz;
+        const uint64_t b=ranges[i].stop_hz;
+        if (!a && !b)
+            continue;
+        if (!a || a>=b || b>UINT64_C(1000000000000))
+            return false;
+        for (unsigned j=0;j<i;j++) {
+            if (!ranges[j].start_hz && !ranges[j].stop_hz)
+                continue;
+            if (a<ranges[j].stop_hz && ranges[j].start_hz<b)
+                return false;
+        }
+    }
+    const uint64_t hz=(uint64_t)frequency_hz;
+    for (unsigned i=0;i<count;i++) {
+        if (ranges[i].start_hz && hz>=ranges[i].start_hz &&
+            hz<ranges[i].stop_hz) {
+            out[i]=10.;
+            break;
+        }
+    }
+    return true;
+}
+static const rrpb_band_selector_api_v1 band_api={
+    .size=sizeof(rrpb_band_selector_api_v1),
+    .abi_version=RRPB_BAND_SELECTOR_ABI_VERSION,
+    .type_id="rr-core:control/band-selector-8",
+    .frequency_input="FREQUENCY",
+    .outputs=band_outputs,
+    .output_count=RRPB_BAND_SELECTOR_OUTPUTS,
+    .evaluate=band_evaluate
+};
+RRPB_EXPORT const rrpb_band_selector_api_v1 *
+rrpb_band_selector_entry_v1(uint32_t version) {
+    return version==RRPB_BAND_SELECTOR_ABI_VERSION ? &band_api : NULL;
+}
+
 static const rrpb_block_descriptor blocks[] = {
-    { "switch:ab", "Switch, A/B", "Routing", 1 }
+    { "switch:ab", "Switch, A/B", "Routing", 1 },
+    { "rr-core:control/band-selector-8", "Band Selector (8)", "Control", 1 }
 };
 static const rrpb_module_descriptor descriptor = {
     .size = sizeof(rrpb_module_descriptor),
